@@ -13,11 +13,14 @@ import {
     restore,
 } from '@/actions/App/Http/Controllers/JobPostingController';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
+import FitReport from '@/components/fit/FitReport.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { DraftLanguage, Readiness } from '@/lib/applications';
 import { dayOf, formatDay } from '@/lib/dates';
+import type { JobFit } from '@/lib/fit';
+import type { HelperTask } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
 import { formatPlace, formatSalary, siteOf } from '@/lib/jobs';
 import type { Job } from '@/lib/jobs';
@@ -27,8 +30,9 @@ import { index } from '@/routes/jobs';
 const props = defineProps<{
     job: Job;
     applicationId: number | null;
-    /** Only while there is no application. */
-    readiness: Readiness | null;
+    fit: JobFit | null;
+    fitTask: Pick<HelperTask, 'state' | 'error_code'> | null;
+    readiness: Readiness;
     advertLanguage: DraftLanguage;
 }>();
 
@@ -134,7 +138,7 @@ function toggleArchived(): void {
         </div>
 
         <PrepareDialog
-            v-if="readiness"
+            v-if="applicationId === null"
             v-model:open="preparing"
             :title="t('applications.prepare')"
             :description="t('applications.prepare_description')"
@@ -143,7 +147,14 @@ function toggleArchived(): void {
             :readiness="readiness"
         />
 
-        <section class="border-t pt-6" aria-labelledby="job-details">
+        <FitReport
+            :job="job"
+            :fit="fit"
+            :task="fitTask"
+            :readiness="readiness"
+        />
+
+        <section class="mt-8 border-t pt-6" aria-labelledby="job-details">
             <h3 id="job-details" class="mb-3 font-medium">
                 {{ t('jobs.details') }}
             </h3>

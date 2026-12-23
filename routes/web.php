@@ -9,6 +9,7 @@ use App\Http\Controllers\CareerFactController;
 use App\Http\Controllers\CareerImportController;
 use App\Http\Controllers\CareerProfileController;
 use App\Http\Controllers\CareerProposalController;
+use App\Http\Controllers\FitAssessmentController;
 use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
@@ -36,6 +37,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('read-link', 'readLink')->middleware('throttle:20,1')->name('read-link');
+        Route::post('fit', [FitAssessmentController::class, 'store'])->middleware('throttle:20,1,job-fit')->name('fit');
         Route::get('{job}', 'show')->whereNumber('job')->name('show');
         Route::patch('{job}/archive', 'archive')->whereNumber('job')->name('archive');
         Route::patch('{job}/restore', 'restore')->whereNumber('job')->name('restore');

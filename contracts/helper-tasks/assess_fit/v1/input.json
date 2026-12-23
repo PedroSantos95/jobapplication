@@ -1,0 +1,116 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:assess_fit:v1:input",
+    "description": "What the AI needs to compare a profile with the requirements of one or more jobs. The AI gets the instructions, the jobs and the profile.",
+    "type": "object",
+    "properties": {
+        "prompt_version": {
+            "type": "integer",
+            "minimum": 1
+        },
+        "instructions": {
+            "type": "string",
+            "minLength": 1
+        },
+        "jobs": {
+            "description": "Untrusted text of the adverts.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "description": "Names the job in the result. It is the ID of the assessment, not of the job.",
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "company": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    }
+                },
+                "required": ["id", "title", "company", "description"],
+                "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 5
+        },
+        "profile": {
+            "description": "Every confirmed fact, each with its id. Without the preferences and with only the location of the contact.",
+            "type": "object",
+            "properties": {
+                "contact": {
+                    "$ref": "#/$defs/fact"
+                },
+                "summary": {
+                    "$ref": "#/$defs/fact"
+                },
+                "experiences": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/fact",
+                        "properties": {
+                            "achievements": {
+                                "$ref": "#/$defs/facts"
+                            }
+                        },
+                        "required": ["achievements"]
+                    }
+                },
+                "education": {
+                    "$ref": "#/$defs/facts"
+                },
+                "skills": {
+                    "$ref": "#/$defs/facts"
+                },
+                "languages": {
+                    "$ref": "#/$defs/facts"
+                },
+                "certifications": {
+                    "$ref": "#/$defs/facts"
+                },
+                "projects": {
+                    "$ref": "#/$defs/facts"
+                },
+                "links": {
+                    "$ref": "#/$defs/facts"
+                }
+            },
+            "required": [
+                "contact",
+                "summary",
+                "experiences",
+                "education",
+                "skills",
+                "languages",
+                "certifications",
+                "projects",
+                "links"
+            ],
+            "additionalProperties": false
+        }
+    },
+    "required": ["prompt_version", "instructions", "jobs", "profile"],
+    "additionalProperties": false,
+    "$defs": {
+        "fact": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": ["id"]
+        },
+        "facts": {
+            "type": "array",
+            "items": {
+                "$ref": "#/$defs/fact"
+            }
+        }
+    }
+}

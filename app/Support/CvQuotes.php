@@ -5,8 +5,8 @@ namespace App\Support;
 use Normalizer;
 
 /**
- * Says whether a piece of text that the AI quoted is in the CV. It compares
- * words, so spaces, line breaks, case and punctuation do not matter.
+ * Says whether a piece of text that the AI quoted is in the CV, or in the
+ * advert of a job. It compares words, so spaces, line breaks, case and punctuation do not matter.
  */
 class CvQuotes
 {

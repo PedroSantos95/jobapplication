@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Actions\PrepareApplication;
+use App\Actions\RequestFitAssessments;
 use App\Actions\SaveJobPosting;
+use App\Enums\HelperTaskState;
 use App\Enums\JobSource;
 use App\Exceptions\UnreadableJobPage;
+use App\HelperTasks\HelperTaskQueue;
 use App\Models\Application;
+use App\Models\CareerProfile;
 use App\Models\JobPosting;
 use App\Support\AdvertLanguage;
 use App\Support\JobLink;
 use App\Support\JobPageReader;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,31 +26,51 @@ use Inertia\Response;
 
 class JobPostingController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, PrepareApplication $applications, HelperTaskQueue $queue): Response
     {
         Gate::authorize('viewAny', JobPosting::class);
 
+        // So a request does not look like it is going after its helper is gone.
+        $queue->releaseExpired();
         $archived = $request->boolean('archived');
+        $byFit = $request->query('sort') === 'fit';
+        $profileVersion = CareerProfile::current()->version();
+        $jobs = JobPosting::query()
+            ->select(['id', 'user_id', 'created_at', ...JobPosting::ADVERT])
+            ->with([
+                'fit' => fn (Relation $query) => $query->select(self::columns(['score', 'recommendation', 'profile_version', 'advert_hash'])),
+                'fitRequest' => fn (Relation $query) => $query->select(self::columns(['assessed_at', 'helper_task_id'])),
+                'fitRequest.helperTask:id,user_id,state,error_code',
+            ])
+            ->whereNull('archived_at', not: $archived)
+            ->latest()
+            ->latest('id')
+            ->get();
 
         return Inertia::render('jobs/Index', [
             'archived' => $archived,
             'archivedCount' => JobPosting::query()->whereNotNull('archived_at')->count(),
-            'jobs' => JobPosting::query()
-                ->select(['id', 'user_id', 'title', 'company', 'location', 'country', 'work_mode', 'created_at'])
-                ->whereNull('archived_at', not: $archived)
-                ->latest()
-                ->latest('id')
-                ->get()
+            'sort' => $byFit ? 'fit' : 'newest',
+            // Those without a score come last. The sort keeps the order of equals.
+            'jobs' => ($byFit ? $jobs->sortByDesc(fn (JobPosting $job) => $job->fit->score ?? -1)->values() : $jobs)
                 ->map(fn (JobPosting $job) => [
                     ...$job->only(['id', 'title', 'company', 'location', 'country', 'work_mode']),
                     'added_at' => $job->created_at,
+                    'fit' => $job->fit === null ? null : [
+                        ...$job->fit->only(['score', 'recommendation']),
+                        'outdated' => $job->fit->isOutdated($profileVersion, $job),
+                    ],
+                    'fit_task' => self::fitTask($job),
                 ]),
+            'maxAssessed' => RequestFitAssessments::MAX_JOBS,
+            'readiness' => $applications->readiness(),
         ]);
     }
 
-    public function show(JobPosting $job, PrepareApplication $applications): Response
+    public function show(JobPosting $job, PrepareApplication $applications, HelperTaskQueue $queue): Response
     {
         Gate::authorize('view', $job);
+        $queue->releaseExpired();
         $applicationId = Application::query()->where('job_posting_id', $job->id)->value('id');
 
         return Inertia::render('jobs/Show', [
@@ -58,8 +83,14 @@ class JobPostingController extends Controller
                 'added_at' => $job->created_at,
             ],
             'applicationId' => $applicationId,
-            // Only for starting an application.
-            'readiness' => $applicationId === null ? $applications->readiness() : null,
+            'fit' => $job->fit === null ? null : [
+                ...$job->fit->only(['score', 'recommendation', 'assessed_at', 'facts']),
+                ...$job->fit->rules,
+                ...$job->fit->result ?? [],
+                'outdated' => $job->fit->isOutdated(CareerProfile::current()->version(), $job),
+            ],
+            'fitTask' => self::fitTask($job),
+            'readiness' => $applications->readiness(),
             'advertLanguage' => AdvertLanguage::of($job),
         ]);
     }
@@ -125,6 +156,31 @@ class JobPostingController extends Controller
         $this->toast('success', __('jobs.restored'));
 
         return to_route('jobs.show', $job);
+    }
+
+    /**
+     * The state of the newest request about the fit, while it has no answer.
+     *
+     * @return array{state: HelperTaskState, error_code: string|null}|null
+     */
+    private static function fitTask(JobPosting $job): ?array
+    {
+        $request = $job->fitRequest;
+        $task = $request?->assessed_at === null ? $request?->helperTask : null;
+
+        return $task === null ? null : ['state' => $task->state, 'error_code' => $task->error_code];
+    }
+
+    /**
+     * Only what a list needs, with the table, because the newest one is found
+     * with a join.
+     *
+     * @param  list<string>  $columns
+     * @return list<string>
+     */
+    private static function columns(array $columns): array
+    {
+        return array_map(fn (string $column) => "fit_assessments.{$column}", ['id', 'user_id', 'job_posting_id', ...$columns]);
     }
 
     private function sourceOf(?JobLink $link): JobSource

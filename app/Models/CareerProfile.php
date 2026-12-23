@@ -7,6 +7,7 @@ use App\Enums\DraftLanguage;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Arr;
 
 /**
  * What a person can say about themselves in an application, as a list of facts.
@@ -113,6 +114,35 @@ class CareerProfile extends UserOwnedModel
         }
 
         return $data;
+    }
+
+    /**
+     * The confirmed facts as an AI task gets them. The contacts stay out,
+     * except the location, and so do the preferences: they hold the expected
+     * salary.
+     *
+     * @return array<string, mixed>
+     */
+    public function dataForAi(DraftLanguage $language = DraftLanguage::Portuguese): array
+    {
+        $data = $this->confirmedDataIn($language);
+
+        return [
+            ...Arr::except($data, ['contact', 'preferences']),
+            'contact' => Arr::only($data['contact'] ?? [], ['id', 'location']),
+        ];
+    }
+
+    /**
+     * Changes when a confirmed fact or preference does. The name, the email,
+     * the phone and the names in English do not count, nor does the order.
+     */
+    public function version(): string
+    {
+        return hash('sha256', json_encode(
+            Arr::sortRecursive([...$this->dataForAi(), 'preferences' => $this->confirmedData()['preferences']]),
+            JSON_THROW_ON_ERROR,
+        ));
     }
 
     /**

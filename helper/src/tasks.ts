@@ -11,6 +11,16 @@ export const aiTasks: Record<string, Record<number, AiTask>> = {
     ai_check: {
         1: (input) => ({ instructions: String(input['prompt']) }),
     },
+    assess_fit: {
+        // As JSON, so no advert can pass for the end of another.
+        1: ({ instructions, jobs, profile }) => ({
+            instructions: String(instructions),
+            data: {
+                jobs: JSON.stringify(jobs, null, 1),
+                profile: JSON.stringify(profile, null, 1),
+            },
+        }),
+    },
     read_cv: {
         1: ({ instructions, cv }) => ({
             instructions: String(instructions),

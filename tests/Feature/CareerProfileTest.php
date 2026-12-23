@@ -46,7 +46,7 @@ class CareerProfileTest extends TestCase
             'certification' => ['certification', ['name' => 'Certificado Exemplo', 'name_en' => 'Example Certificate', 'issuer' => 'Entidade', 'issued' => '2025-01', 'expires' => '2028-01', 'url' => 'https://example.com/c']],
             'project' => ['project', ['name' => 'Projeto', 'description' => 'Uma descrição', 'start' => '2024-01', 'end' => null, 'url' => 'https://example.com/p']],
             'link' => ['link', ['label' => 'Portefólio', 'url' => 'https://example.com']],
-            'preferences' => ['preferences', ['roles' => ['Programadora'], 'locations' => ['Porto', 'Lisboa'], 'work_arrangement' => 'remote', 'salary_amount' => 42000, 'salary_period' => 'year', 'notice_period_days' => 30, 'right_to_work_eu' => true]],
+            'preferences' => ['preferences', ['roles' => ['Programadora'], 'locations' => ['Porto', 'Lisboa'], 'excluded_locations' => ['Faro'], 'work_arrangement' => 'remote', 'salary_amount' => 42000, 'salary_period' => 'year', 'notice_period_days' => 30, 'right_to_work_eu' => true]],
         ];
     }
 
@@ -82,7 +82,7 @@ class CareerProfileTest extends TestCase
     {
         $data = $this->add('preferences', [])->data;
 
-        $this->assertCount(7, $data);
+        $this->assertCount(8, $data);
         $this->assertSame([], array_filter($data, fn ($value) => $value !== null));
     }
 

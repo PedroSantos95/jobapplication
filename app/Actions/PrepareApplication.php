@@ -128,7 +128,7 @@ class PrepareApplication
     private function addTask(Application $application, DraftLanguage $language, ?string $request): HelperTask
     {
         $previous = $request === null ? null : $application->drafts()->first();
-        $profile = CareerProfile::current()->confirmedDataIn($language);
+        $profile = CareerProfile::current();
 
         return $this->queue->add(TailorApplication::NAME, [
             'application_id' => $application->id,
@@ -143,12 +143,8 @@ class PrepareApplication
                 'description' => $application->job_description,
             ],
             // Copied into the documents by the app. The AI does not get it.
-            'contact' => $profile['contact'],
-            // The preferences stay out: they hold the expected salary.
-            'profile' => [
-                ...Arr::except($profile, ['contact', 'preferences']),
-                'contact' => Arr::only($profile['contact'], ['id', 'location']),
-            ],
+            'contact' => $profile->confirmedData()['contact'],
+            'profile' => $profile->dataForAi($language),
         ]);
     }
 

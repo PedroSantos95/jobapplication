@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\HelperTasks\AiCheck;
+use App\HelperTasks\AssessFit;
 use App\HelperTasks\HelperTaskTypes;
 use App\HelperTasks\LinkedInConnect;
 use App\HelperTasks\LinkedInDisconnect;
@@ -23,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(HelperTaskTypes::class, function (): HelperTaskTypes {
             $types = new HelperTaskTypes;
-            $types->register(new AiCheck, new TailorApplication, new ReadCv, new LinkedInConnect, new LinkedInDisconnect);
+            $types->register(new AiCheck, new TailorApplication, new ReadCv, new AssessFit, new LinkedInConnect, new LinkedInDisconnect);
 
             return $types;
         });

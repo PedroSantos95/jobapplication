@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Link, router } from '@inertiajs/vue3';
-import { CircleAlert, Sparkles } from '@lucide/vue';
+import { router } from '@inertiajs/vue3';
+import { Sparkles } from '@lucide/vue';
 import { ref, watch } from 'vue';
+import ReadinessAlerts from '@/components/applications/ReadinessAlerts.vue';
 import OptionSelect from '@/components/career-profile/OptionSelect.vue';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -19,8 +19,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { canAsk, draftLanguages } from '@/lib/applications';
 import type { DraftLanguage, Readiness } from '@/lib/applications';
 import { t } from '@/lib/i18n';
-import { show as profile } from '@/routes/career-profile';
-import { index as helpers } from '@/routes/helpers';
 
 const props = defineProps<{
     title: string;
@@ -72,39 +70,7 @@ function submit(): void {
                 <DialogDescription>{{ description }}</DialogDescription>
             </DialogHeader>
 
-            <Alert v-if="readiness.missing.length > 0" data-test="not-ready">
-                <CircleAlert />
-                <AlertTitle class="line-clamp-none">{{
-                    t('applications.missing_title')
-                }}</AlertTitle>
-                <AlertDescription>
-                    <ul class="list-disc space-y-1 pl-4">
-                        <li v-for="item in readiness.missing" :key="item">
-                            {{ t(`career_profile.missing.${item}`) }}
-                        </li>
-                    </ul>
-                    <Button variant="outline" size="sm" class="mt-2" as-child>
-                        <Link :href="profile()">{{
-                            t('applications.open_profile')
-                        }}</Link>
-                    </Button>
-                </AlertDescription>
-            </Alert>
-
-            <Alert v-if="readiness.helper === 'none'" data-test="no-helper">
-                <CircleAlert />
-                <AlertTitle class="line-clamp-none">{{
-                    t('applications.no_helper_title')
-                }}</AlertTitle>
-                <AlertDescription>
-                    <p>{{ t('applications.no_helper_description') }}</p>
-                    <Button variant="outline" size="sm" class="mt-2" as-child>
-                        <Link :href="helpers()">{{
-                            t('applications.open_helper')
-                        }}</Link>
-                    </Button>
-                </AlertDescription>
-            </Alert>
+            <ReadinessAlerts :readiness="readiness" />
 
             <form
                 v-if="canAsk(readiness)"
@@ -112,15 +78,6 @@ function submit(): void {
                 class="space-y-4"
                 @submit.prevent="submit"
             >
-                <Alert
-                    v-if="readiness.helper === 'away'"
-                    data-test="helper-away"
-                >
-                    <CircleAlert />
-                    <AlertDescription class="text-foreground">{{
-                        t('applications.helper_away')
-                    }}</AlertDescription>
-                </Alert>
                 <div v-if="canRequest" class="grid gap-2">
                     <Label for="draft-request">{{
                         t('applications.field.request')

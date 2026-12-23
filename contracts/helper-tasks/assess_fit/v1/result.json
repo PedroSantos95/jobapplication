@@ -1,0 +1,88 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:assess_fit:v1:result",
+    "type": "object",
+    "properties": {
+        "jobs": {
+            "description": "One entry for every job that was given, no more and no less.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "description": "The id of the job, copied.",
+                        "type": "integer"
+                    },
+                    "requirements": {
+                        "description": "What this advert asks of the candidate, each once, in the order of the advert. Empty when it asks for nothing in particular.",
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/requirement" },
+                        "maxItems": 25
+                    },
+                    "questions": {
+                        "description": "What the person should clear up before applying, in European Portuguese. Can be empty.",
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/question" },
+                        "maxItems": 6
+                    }
+                },
+                "required": ["id", "requirements", "questions"],
+                "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 5
+        }
+    },
+    "required": ["jobs"],
+    "additionalProperties": false,
+    "$defs": {
+        "quote": {
+            "description": "The piece of this job's advert it comes from, copied exactly.",
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 300
+        },
+        "requirement": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "description": "The requirement in a few words, in European Portuguese.",
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 200
+                },
+                "quote": { "$ref": "#/$defs/quote" },
+                "importance": { "enum": ["required", "preferred"] },
+                "status": { "enum": ["met", "partial", "missing", "unclear"] },
+                "fact_ids": {
+                    "description": "The facts that show it. At least one for met and partial, none for missing.",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                    },
+                    "maxItems": 10
+                }
+            },
+            "required": ["text", "quote", "importance", "status", "fact_ids"],
+            "additionalProperties": false
+        },
+        "question": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 300
+                },
+                "quote": {
+                    "description": "The piece of the advert that raises it, or null when the advert says nothing.",
+                    "anyOf": [{ "$ref": "#/$defs/quote" }, { "type": "null" }]
+                }
+            },
+            "required": ["text", "quote"],
+            "additionalProperties": false
+        }
+    }
+}

@@ -7,6 +7,8 @@ use App\Enums\JobSource;
 use App\Enums\SalaryPeriod;
 use App\Enums\WorkMode;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -36,6 +38,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $expires_at
  * @property Carbon|null $archived_at
  * @property Carbon $created_at
+ * @property-read FitAssessment|null $fit
+ * @property-read FitAssessment|null $fitRequest
  */
 #[Fillable([
     'source', 'external_id', 'url', 'normalized_url', 'title', 'company', 'location', 'country', 'work_mode',
@@ -44,6 +48,40 @@ use Illuminate\Support\Carbon;
 ])]
 class JobPosting extends UserOwnedModel
 {
+    /** What an assessment looks at. */
+    public const array ADVERT = [
+        'title', 'company', 'description', 'location', 'country', 'work_mode', 'salary_min', 'salary_max',
+        'salary_currency', 'salary_period',
+    ];
+
+    /**
+     * The newest answer about how well it fits.
+     *
+     * @return HasOne<FitAssessment, $this>
+     */
+    public function fit(): HasOne
+    {
+        return $this->hasOne(FitAssessment::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->whereNotNull('assessed_at'));
+    }
+
+    /**
+     * The newest request, answered or not.
+     *
+     * @return HasOne<FitAssessment, $this>
+     */
+    public function fitRequest(): HasOne
+    {
+        return $this->hasOne(FitAssessment::class)->latestOfMany();
+    }
+
+    /**
+     * Changes when anything an assessment looks at does.
+     */
+    public function advertHash(): string
+    {
+        return hash('sha256', json_encode($this->only(self::ADVERT), JSON_THROW_ON_ERROR));
+    }
+
     /**
      * @return array<string, string>
      */

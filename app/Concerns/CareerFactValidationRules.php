@@ -80,6 +80,8 @@ trait CareerFactValidationRules
                 'roles.*' => $text,
                 'locations' => ['nullable', 'list', 'max:20'],
                 'locations.*' => $text,
+                'excluded_locations' => ['nullable', 'list', 'max:20'],
+                'excluded_locations.*' => $text,
                 'work_arrangement' => ['nullable', Rule::in(['remote', 'hybrid', 'on_site', 'any'])],
                 'salary_amount' => ['nullable', 'integer', 'min:1', 'max:10000000'],
                 'salary_period' => ['nullable', 'required_with:salary_amount', Rule::in(['year', 'month'])],

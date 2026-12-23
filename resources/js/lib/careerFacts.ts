@@ -246,6 +246,12 @@ export const factFields: Record<CareerFactKind, FactField[]> = {
             help: t('career_profile.help.lines'),
         },
         {
+            name: 'excluded_locations',
+            label: t('career_profile.field.excluded_locations'),
+            type: 'lines',
+            help: t('career_profile.help.excluded_locations'),
+        },
+        {
             name: 'work_arrangement',
             label: t('career_profile.field.work_arrangement'),
             type: 'select',

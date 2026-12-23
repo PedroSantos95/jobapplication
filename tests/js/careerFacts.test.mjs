@@ -20,6 +20,7 @@ await test('preferences survive a round trip through the form', () => {
     const stored = {
         roles: ['Programadora', 'Analista'],
         locations: [],
+        excluded_locations: ['Faro'],
         work_arrangement: 'remote',
         salary_amount: 42000,
         salary_period: 'year',

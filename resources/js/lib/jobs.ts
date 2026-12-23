@@ -1,3 +1,5 @@
+import type { FitSummary } from './fit.ts';
+import type { HelperTask } from './helperTasks.ts';
 import { t } from './i18n.ts';
 
 export type WorkMode = 'remote' | 'hybrid' | 'on_site';
@@ -38,6 +40,13 @@ export type JobSummary = Place & {
     company: string;
     work_mode: WorkMode | null;
     added_at: string;
+};
+
+/** A job in the list, with how well it fits. */
+export type ListedJob = JobSummary & {
+    fit: FitSummary | null;
+    /** The newest request, while it has no answer. */
+    fit_task: Pick<HelperTask, 'state' | 'error_code'> | null;
 };
 
 export type Job = JobSummary &

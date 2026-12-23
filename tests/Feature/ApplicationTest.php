@@ -65,7 +65,7 @@ class ApplicationTest extends ApplicationTestCase
         );
         $this->get(route('jobs.show', $this->job))->assertInertia(fn (Assert $page) => $page
             ->where('applicationId', $application->id)
-            ->where('readiness', null));
+            ->where('readiness', ['missing' => [], 'helper' => 'ready']));
         $this->get(route('applications.index'))->assertInertia(fn (Assert $page) => $page
             ->has('applications', 1)
             ->where('applications.0.job_title', 'Programadora')
