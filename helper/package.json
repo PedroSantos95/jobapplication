@@ -1,0 +1,19 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "name": "candidaturas-helper",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "check": "npm run types:check && npm test",
+        "types:check": "tsc --noEmit",
+        "test": "node --test \"tests/**/*.test.ts\""
+    },
+    "devDependencies": {
+        "@types/node": "^24.19.5",
+        "typescript": "^5.9.3"
+    },
+    "engines": {
+        "node": ">=24"
+    }
+}

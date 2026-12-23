@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { dayOf, formatDay, today } from '../../resources/js/lib/dates.ts';
+
+await test('days follow Lisbon, not UTC', (context) => {
+    const cases = [
+        ['2027-01-05T09:30:00Z', '2027-01-05'],
+        ['2027-07-31T22:59:59Z', '2027-07-31'],
+        ['2027-07-31T23:00:00Z', '2027-08-01'],
+        ['2027-12-31T23:59:59Z', '2027-12-31'],
+    ];
+
+    for (const [now, day] of cases) {
+        context.mock.timers.enable({ apis: ['Date'], now: new Date(now) });
+
+        assert.equal(today(), day);
+        assert.equal(dayOf(now), day);
+
+        context.mock.timers.reset();
+    }
+});
+
+await test('days are shown as dd/mm/aaaa', () => {
+    assert.equal(formatDay('2027-01-05'), '05/01/2027');
+});
