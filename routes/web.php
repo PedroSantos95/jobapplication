@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Auth\GoogleController;
+use App\Http\Controllers\CareerFactController;
+use App\Http\Controllers\CareerProfileController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -20,7 +22,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
     Route::inertia('jobs', 'jobs/Index')->name('jobs.index');
     Route::inertia('applications', 'applications/Index')->name('applications.index');
-    Route::inertia('career-profile', 'career-profile/Show')->name('career-profile.show');
+    Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
+    Route::prefix('career-profile/facts')->name('career-facts.')->controller(CareerFactController::class)->group(function () {
+        Route::post('/', 'store')->name('store');
+        Route::put('{fact}', 'update')->name('update');
+        Route::patch('{fact}/confirm', 'confirm')->name('confirm');
+        Route::patch('{fact}/move', 'move')->name('move');
+        Route::delete('{fact}', 'destroy')->name('destroy');
+    });
     Route::inertia('settings', 'settings/Index')->name('settings.index');
 });
 

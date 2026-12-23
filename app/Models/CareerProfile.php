@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\CareerFactKind;
+use App\Support\CurrentUser;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * What a person can say about themselves in an application, as a list of facts.
+ *
+ * @property int $id
+ */
+#[Fillable(['user_id'])]
+class CareerProfile extends UserOwnedModel
+{
+    /**
+     * The current person's profile. Everybody has one, empty at first.
+     */
+    public static function current(): self
+    {
+        return self::query()->firstOrCreate(['user_id' => app(CurrentUser::class)->id()]);
+    }
+
+    /**
+     * @return HasMany<CareerFact, $this>
+     */
+    public function facts(): HasMany
+    {
+        return $this->hasMany(CareerFact::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * The profile as given to AI tasks. This is the only place that builds it.
+     *
+     * Every fact carries its stable `id`. Unconfirmed facts are left out, and
+     * so are the achievements of an unconfirmed experience.
+     *
+     * @return array<string, mixed>
+     */
+    public function confirmedData(): array
+    {
+        $facts = $this->facts()->whereNotNull('confirmed_at')->get();
+
+        $all = fn (CareerFactKind $kind, ?string $parentId = null): array => $facts
+            ->filter(fn (CareerFact $fact) => $fact->kind === $kind && $fact->parent_id === $parentId)
+            ->map(fn (CareerFact $fact) => ['id' => $fact->id, ...$fact->data])
+            ->values()
+            ->all();
+
+        return [
+            'contact' => $all(CareerFactKind::Contact)[0] ?? null,
+            'summary' => $all(CareerFactKind::Summary)[0] ?? null,
+            'experiences' => array_map(
+                fn (array $experience) => [
+                    ...$experience,
+                    'achievements' => $all(CareerFactKind::Achievement, $experience['id']),
+                ],
+                $all(CareerFactKind::Experience),
+            ),
+            'education' => $all(CareerFactKind::Education),
+            'skills' => $all(CareerFactKind::Skill),
+            'languages' => $all(CareerFactKind::Language),
+            'certifications' => $all(CareerFactKind::Certification),
+            'projects' => $all(CareerFactKind::Project),
+            'links' => $all(CareerFactKind::Link),
+            'preferences' => $all(CareerFactKind::Preferences)[0] ?? null,
+        ];
+    }
+
+    /**
+     * What the profile still needs before it can be used to tailor an
+     * application. Only confirmed facts count. Empty means it is ready.
+     *
+     * @return list<'contact'|'summary'|'background'|'achievements'|'skills'>
+     */
+    public function missing(): array
+    {
+        $data = $this->confirmedData();
+        $experiences = $data['experiences'];
+
+        return array_keys(array_filter([
+            'contact' => $data['contact'] === null,
+            'summary' => $data['summary'] === null,
+            'background' => $experiences === [] && $data['education'] === [] && $data['projects'] === [],
+            'achievements' => $experiences !== [] && array_filter(array_column($experiences, 'achievements')) === [],
+            'skills' => $data['skills'] === [],
+        ]));
+    }
+}

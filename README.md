@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and an empty app. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. **Ofertas**, **Candidaturas**, **Perfil** and **Definições** are beside it and empty for now. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper is an empty package.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Ofertas**, **Candidaturas** and **Definições** are beside it and empty for now. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper is an empty package.
 
 ## Stack
 
@@ -68,6 +68,16 @@ To add a kind of record that belongs to a person:
 A job or command has no signed-in person, so it wraps its work in `CurrentUser::run($user, ...)`. Without a user, queries return nothing.
 
 In tests everybody is on the allow list unless the test calls `allowOnly()`.
+
+## Career profile
+
+A `CareerProfile` is a list of `CareerFact` records, one per contact card, job, achievement, skill and so on. `CareerFactKind` lists the kinds, and `CareerFactValidationRules` lists the fields of each. The form reads its fields from `resources/js/lib/careerFacts.ts`, so change both together.
+
+- **IDs.** A fact's `id` is a ULID that survives edits and reordering and is never reused. AI results name the facts they rely on by this ID. A removed fact is gone, so keep a copy of anything that must outlive it.
+- **Confirmed or not.** `confirmed_at` is set for what the person types, edits or confirms. Anything else that writes facts leaves it empty.
+- **Data for AI tasks.** `CareerProfile::current()->confirmedData()` is the only place that builds it. It holds confirmed facts with their IDs, and leaves out the achievements of an unconfirmed job. It includes the job preferences, such as the expected salary, so a task that writes documents must not repeat those.
+- **Ready to use.** `CareerProfile::missing()` lists what still has to be confirmed before an application can be tailored: contacts, a summary, one job, course or project, one achievement if there is a job, and one skill.
+- **Dates** are months, such as `2027-01`. An empty end means it still goes on.
 
 ## Text and dates
 
