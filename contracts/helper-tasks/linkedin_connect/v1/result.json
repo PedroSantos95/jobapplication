@@ -1,0 +1,11 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_connect:v1:result",
+    "description": "Only whether there is a session. Never anything from the page or the browser.",
+    "type": "object",
+    "properties": {
+        "connected": { "type": "boolean" }
+    },
+    "required": ["connected"],
+    "additionalProperties": false
+}

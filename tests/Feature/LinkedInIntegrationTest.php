@@ -292,9 +292,11 @@ class LinkedInIntegrationTest extends TestCase
         $finished = $this->add($this->user);
         $this->next($token);
         $this->callApi($token, "tasks/{$finished->id}/submission")->assertOk();
-        $interrupted = $this->add($this->user);
-        $this->next($token)->assertJsonPath('task.id', $interrupted->id);
-        $this->callApi($token, "tasks/{$interrupted->id}/submission")->assertOk();
+        // One person has one LinkedIn task at a time, so this is someone else.
+        $interrupted = $this->add($this->admin);
+        $adminToken = $this->link($this->admin);
+        $this->next($adminToken)->assertJsonPath('task.id', $interrupted->id);
+        $this->callApi($adminToken, "tasks/{$interrupted->id}/submission")->assertOk();
 
         $this->set(false);
 
@@ -303,7 +305,7 @@ class LinkedInIntegrationTest extends TestCase
         $this->assertSame([['text' => 'x']], $this->probe->applied);
 
         // It may have been sent, so the person has to check instead.
-        $this->callApi($token, "tasks/{$interrupted->id}/renew")->assertConflict();
+        $this->callApi($adminToken, "tasks/{$interrupted->id}/renew")->assertConflict();
         $this->assertTask('waiting_for_user', $interrupted, 'may_have_submitted');
         $this->assertRetry($interrupted, false);
         $this->set(true);
@@ -459,7 +461,7 @@ class LinkedInIntegrationTest extends TestCase
 
     private function assertRetry(HelperTask $task, bool $possible): void
     {
-        $this->actingAs($this->user)->get(route('helper-tasks.index'))->assertInertia(fn (Assert $page) => $page
+        $this->actingAs(User::query()->findOrFail($task->user_id))->get(route('helper-tasks.index'))->assertInertia(fn (Assert $page) => $page
             ->where('tasks', fn ($tasks) => collect($tasks)->firstWhere('id', $task->id)['can_retry'] === $possible));
     }
 }

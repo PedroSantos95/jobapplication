@@ -1,5 +1,5 @@
 {
-    "usage": "Comandos:\n  link <endereço>  Liga este computador à sua conta\n  start            Começa a trabalhar (também sem nenhum comando)",
+    "usage": "Comandos:\n  link <endereço>  Liga este computador à sua conta\n  start            Começa a trabalhar (também sem nenhum comando)\n  forget-linkedin  Remove a sessão do LinkedIn deste computador",
     "link.code": "Código mostrado em Definições, Ajudante: ",
     "link.done": "Computador ligado. Para o pôr a trabalhar, execute: node helper/src/main.ts",
     "link.invalid_code": "Este código não existe, já foi usado ou expirou. Peça outro em Definições, Ajudante.",
@@ -17,6 +17,8 @@
     "claude.signed_out": "O Claude Code não tem sessão iniciada neste computador. A sessão é iniciada no próprio Claude Code: este programa nunca pede nem vê os seus dados de acesso.",
     "claude.sign_in": "Iniciar sessão no Claude Code agora? (s/n) ",
     "claude.sign_in_later": "Quando quiser, execute: claude auth login",
+    "forget_linkedin.done": "Sessão do LinkedIn removida deste computador.",
+    "forget_linkedin.failed": "Não consegui remover tudo. Pare o ajudante, feche a janela do LinkedIn que ele abriu e repita.",
     "store.unsupported": "Por agora o ajudante só funciona em Windows.",
     "work.offline": "Sem ligação à aplicação. Vou continuar a tentar.",
     "work.online": "Ligação recuperada.",
@@ -30,5 +32,15 @@
     "error.ai_timeout": "o Claude demorou demasiado tempo.",
     "error.ai_error": "o Claude teve um problema.",
     "error.invalid_result": "a resposta do Claude não veio no formato esperado.",
+    "error.browser_missing": "não encontrei o Edge nem o Chrome neste computador.",
+    "error.browser_closed": "a janela do navegador foi fechada.",
+    "error.browser_error": "o navegador teve um problema.",
+    "error.address_not_allowed": "a página levava a um site que esta tarefa não pode abrir.",
+    "error.not_allowed": "este tipo de tarefa está desligado.",
+    "error.linkedin_captcha": "o LinkedIn mostrou um CAPTCHA. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
+    "error.linkedin_security_check": "o LinkedIn pediu uma verificação de segurança. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
+    "error.linkedin_warning": "o LinkedIn mostrou um aviso ou recusou o acesso. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
+    "error.linkedin_signed_out": "a sessão do LinkedIn terminou. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
+    "error.linkedin_sign_in_page": "o LinkedIn pediu para iniciar sessão. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
     "error.helper_stopped": "o ajudante foi parado. A tarefa volta à fila."
 }

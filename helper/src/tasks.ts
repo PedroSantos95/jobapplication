@@ -56,7 +56,9 @@ function advert({ title, company, description }: Record<string, string>) {
     return `${title}\n${company}\n\n${description}`;
 }
 
-export function knownVersions(tasks = aiTasks): Record<string, number[]> {
+export function knownVersions(
+    tasks: Record<string, Record<number, unknown>> = aiTasks,
+): Record<string, number[]> {
     return Object.fromEntries(
         Object.entries(tasks).map(([type, versions]) => [
             type,

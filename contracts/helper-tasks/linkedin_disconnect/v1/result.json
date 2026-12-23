@@ -1,0 +1,10 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_disconnect:v1:result",
+    "type": "object",
+    "properties": {
+        "removed": { "const": true }
+    },
+    "required": ["removed"],
+    "additionalProperties": false
+}

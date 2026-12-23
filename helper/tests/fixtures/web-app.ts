@@ -17,6 +17,7 @@ export const timing = {
     pollMinMs: 20,
     pollMaxMs: 60,
     pauseMs: { ...defaultTiming.pauseMs, ai_error: 0 },
+    browserPauseMs: 0,
 };
 
 /** The API of the web app, reduced to what `contracts/README.md` says. */
@@ -28,6 +29,8 @@ export async function fakeWebApp(context: TestContext, queued: Task[] = []) {
         result: () => ({ status: 200, body: { state: 'succeeded' } }),
         stop: () => ({ status: 200, body: { state: 'queued' } }),
         link: () => ({ status: 201, body: { token: TOKEN } }),
+        report: () => ({ status: 200, body: { paused: true } }),
+        submission: () => ({ status: 200, body: { lease_seconds: 60 } }),
     };
     const server = createServer((request, response) => {
         const chunks: Buffer[] = [];

@@ -2,7 +2,7 @@
 
 namespace Tests\Fixtures;
 
-use App\Enums\HelperCapability;
+use App\Enums\LinkedInUse;
 use App\HelperTasks\LinkedInTask;
 use App\Models\HelperTask;
 
@@ -14,14 +14,16 @@ class LinkedInProbeTask extends LinkedInTask
     /** @var list<array<string, mixed>> */
     public array $applied = [];
 
+    public function __construct(private LinkedInUse $use = LinkedInUse::Search) {}
+
     public function name(): string
     {
         return 'linkedin_probe';
     }
 
-    public function capability(): HelperCapability
+    public function countsAs(): LinkedInUse
     {
-        return HelperCapability::Browser;
+        return $this->use;
     }
 
     public function applyResult(HelperTask $task, array $result): void

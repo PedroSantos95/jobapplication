@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. The CV and the letter can be opened and downloaded as PDF files. They send it themselves, and the board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. The app sends nothing yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. The CV and the letter can be opened and downloaded as PDF files. They send it themselves, and the board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. The app sends nothing yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. While the LinkedIn integration is on, **Definições › LinkedIn** connects the person's LinkedIn account through a browser window on their computer and sets daily limits. Nothing searches or applies there yet. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
 
 ## Stack
 
@@ -47,7 +47,7 @@ In the Google Cloud console, create an OAuth client of type "Web application" an
 
 ## Start the helper
 
-The helper needs Windows, Node 24 and [Claude Code](https://code.claude.com/docs/en/setup), signed in with the person's own plan. In **Definições › Ajudante**, choose **Ligar computador** and run the command it shows, from the repository root. It asks for the code on the page:
+The helper needs Windows, Node 24, Edge or Chrome, and [Claude Code](https://code.claude.com/docs/en/setup), signed in with the person's own plan. In **Definições › Ajudante**, choose **Ligar computador** and run the command it shows, from the repository root. It asks for the code on the page:
 
 ```sh
 node helper/src/main.ts link http://localhost:8000
@@ -57,6 +57,12 @@ Then start it, and stop it with Ctrl+C:
 
 ```sh
 node helper/src/main.ts
+```
+
+To remove the LinkedIn session from the computer, with or without the web app, stop the helper and run
+
+```sh
+node helper/src/main.ts forget-linkedin
 ```
 
 The address must use HTTPS unless it is `localhost`, `127.0.0.1` or `[::1]`.
@@ -90,13 +96,24 @@ The account must exist and have a verified email. `EnsureAdministrator` guards t
 
 LinkedIn does not allow automated collection or account automation, so one switch in **Definições › Administração** controls everything the app does there. It starts off. `App\Support\LinkedInIntegration` is the only place that answers whether it is on. To add something about LinkedIn:
 
-- **A task type** extends `LinkedInTask`, which answers `isAllowed()` with the switch.
+- **A task type** extends `LinkedInTask`, which answers `isAllowed()` with the switch and applies the limits below. `countsAs()` says which daily limit it uses. Only what the person does themselves in the window returns `null`.
 - **A route** uses the `EnsureLinkedInIsOn` middleware, and answers 404 while it is off.
 - **A button, page or setting** shows only when the shared prop `linkedInEnabled` is true.
 
 `LinkedInIntegrationTest` fails when a task type or route that mentions LinkedIn is not covered. Use the word in the name of the type, or in the address, name or controller of the route.
 
 Turning it off cancels the queued LinkedIn tasks of everybody. A running one stops at the helper's next request. If it may already have submitted something, it waits for the person to check. Saved jobs, applications, history and pasted LinkedIn links stay as they are.
+
+#### Limits and pauses
+
+They protect the person's account. The server keeps them, in `LinkedInAccount`, so restarting the helper or linking another computer changes nothing. `App\Support\LinkedInLimits` decides when a LinkedIn task may be handed out. One that may not start yet stays in the queue.
+
+- **Daily limits.** The person chooses how many searches and applications a day, up to the maximum in `config/linkedin.php`. A task counts when it is handed out, so each attempt counts. The day changes at midnight in Lisbon.
+- **One at a time.** Each person has one LinkedIn task running, and the next one waits 60 seconds after it stops.
+- **One computer.** Once a computer has the session, only that one gets LinkedIn tasks.
+- **Pauses.** After a CAPTCHA, a security check, a warning or an unexpected sign-in page nothing else starts, until the person chooses **Retomar**. Every screen says it is paused. The person can still sign in meanwhile, and that does not end the pause.
+
+The web app knows only whether a computer has a session and when that was checked.
 
 ## Personal data
 
@@ -207,11 +224,27 @@ To teach it a new AI task, add the type and version to `helper/src/tasks.ts`. Th
 - **Providers.** `AiProvider` is the interface. `ClaudeCode` runs the unmodified `claude` program in print mode, in an empty folder, without tools, settings, memory, hooks or MCP servers. The prompt goes through standard input, so it is not in the list of processes.
 - **Credentials.** The helper only asks `claude auth status` whether it is signed in, and can start `claude auth login`. It removes API keys and other Claude settings from the environment, so the work always uses the person's own sign-in.
 - **Its own token** is in Windows Credential Manager, as `candidaturas-helper`.
+- **Its files** are in `%LOCALAPPDATA%\candidaturas-helper`, which only the current Windows user can open: the browser profiles, pictures of pages where a task stopped, and what the web app still has to be told about LinkedIn.
 - **Problems.** Each kind has a code, listed in `contracts/README.md`, and a text in the web app. After a plan limit it leaves AI tasks in the queue for five minutes. After losing the sign-in it checks every minute.
 - **Stopping.** Ctrl+C ends Claude and gives the task back. If the helper is killed, the task returns to the queue when its lease ends.
 - **The log** has task IDs and codes, never inputs, answers or what Claude printed.
 
 Tests use `helper/tests/fixtures/fake-claude.ts` and never the real program.
+
+### Browser
+
+`helper/src/browser` opens the installed Edge or Chrome with Playwright, in a visible window, and knows nothing about LinkedIn. To add a browser task, add its type and version to `browserTasks` in `browser/tasks.ts`:
+
+- **Profile.** `linkedin` has the LinkedIn session and `general` is for every other site. Neither is the person's everyday browser. A LinkedIn page that needs no session uses `general`.
+- **Hosts.** `hosts()` lists where its tabs may go, with subdomains, over HTTPS. Pages still load images and scripts from elsewhere.
+- **Submitting.** Await `beforeSubmitting()` right before the final click, and click only if it resolves.
+- **Pictures.** When a task stops, a picture of the page stays on the computer for three days, or until the helper next runs. None is taken of a page with a password field, or in a task with `signIn`.
+
+`helper/src/linkedin` knows LinkedIn. Open its pages with `openLinkedIn()` and call `checkLinkedIn()` after each step. They look at the address, the headings and which elements exist, never at fields or cookies, and stop the task when LinkedIn objects. The helper then tells the web app before anything else. If that does not get through, it keeps a note and takes no LinkedIn work until it does, also after a restart.
+
+Nothing here hides that the browser is automated, answers a CAPTCHA or changes the network address. When LinkedIn objects, the work stops.
+
+Tests open a hidden window on `helper/tests/fixtures/fake-linkedin.ts`, a local site that imitates LinkedIn. They need Edge or Chrome and never open the real one.
 
 ## Text and dates
 

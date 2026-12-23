@@ -4,6 +4,7 @@ import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import BottomNav from '@/components/BottomNav.vue';
+import LinkedInPausedNotice from '@/components/LinkedInPausedNotice.vue';
 import { Toaster } from '@/components/ui/sonner';
 import type { BreadcrumbItem } from '@/types';
 
@@ -24,6 +25,7 @@ withDefaults(defineProps<Props>(), {
             class="min-w-0 overflow-x-clip pb-16 md:pb-0"
         >
             <AppSidebarHeader :breadcrumbs="breadcrumbs" />
+            <LinkedInPausedNotice />
             <slot />
         </AppContent>
         <BottomNav />

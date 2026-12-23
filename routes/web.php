@@ -12,7 +12,9 @@ use App\Http\Controllers\CareerProposalController;
 use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
+use App\Http\Controllers\LinkedInController;
 use App\Http\Middleware\EnsureAdministrator;
+use App\Http\Middleware\EnsureLinkedInIsOn;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -88,6 +90,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('{task}/retry', 'retry')->name('retry');
         Route::post('{task}/cancel', 'cancel')->name('cancel');
+    });
+    Route::middleware(EnsureLinkedInIsOn::class)->prefix('settings/linkedin')->name('linkedin.')->controller(LinkedInController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::post('connect', 'connect')->name('connect');
+        Route::post('disconnect', 'disconnect')->name('disconnect');
+        Route::post('resume', 'resume')->name('resume');
+        Route::put('limits', 'updateLimits')->name('limits');
     });
 });
 

@@ -1,14 +1,21 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AiError } from './ai/provider.ts';
-import type { AiAnswer, AiErrorCode, AiProvider } from './ai/provider.ts';
+import type { AiErrorCode, AiProvider } from './ai/provider.ts';
 import {
     ForbiddenError,
     NotHeldError,
     UnlinkedError,
     UnreachableError,
 } from './api.ts';
-import type { HelperApi, StopState, Task } from './api.ts';
+import type { HelperApi, StopState, Task, TaskAnswer } from './api.ts';
+import type { BrowserWindow } from './browser/browser.ts';
+import { BrowserError } from './browser/errors.ts';
+import type { BrowserErrorCode } from './browser/errors.ts';
+import type { BrowserTask, BrowserTools } from './browser/tasks.ts';
 import { readTaskSchema } from './contracts.ts';
+import { LinkedInBlocked } from './linkedin/pages.ts';
+import type { BlockingEvent } from './linkedin/pages.ts';
+import type { LinkedInReports } from './linkedin/reports.ts';
 import { aiTasks, knownVersions } from './tasks.ts';
 import { t } from './text.ts';
 
@@ -18,7 +25,16 @@ export type Timing = {
 
     /** How long to leave the AI alone after each problem. */
     pauseMs: Record<AiErrorCode, number>;
+
+    /** The same for the browser, after a problem that may go away. */
+    browserPauseMs: number;
 };
+
+type StopCode =
+    | AiErrorCode
+    | BrowserErrorCode
+    | `linkedin_${BlockingEvent}`
+    | 'helper_stopped';
 
 export const defaultTiming: Timing = {
     pollMinMs: 2_000,
@@ -32,19 +48,28 @@ export const defaultTiming: Timing = {
         ai_timeout: 0,
         invalid_result: 0,
     },
+    browserPauseMs: 30_000,
 };
 
 /** What becomes of the task. The person can repeat it in all cases but one. */
-const stateAfter: Record<AiErrorCode, StopState> = {
+const stateAfter: Record<AiErrorCode | BrowserErrorCode, StopState> = {
     ai_limit: 'waiting_for_user',
     ai_signed_out: 'waiting_for_user',
     ai_missing: 'waiting_for_user',
     ai_timeout: 'failed',
     invalid_result: 'failed',
     ai_error: 'queued',
+    browser_missing: 'waiting_for_user',
+    browser_closed: 'waiting_for_user',
+    browser_error: 'queued',
+    address_not_allowed: 'failed',
+    not_allowed: 'failed',
 };
 
 const STOP_TIMEOUT_MS = 5_000;
+const TIDY_EVERY_MS = 60 * 60_000;
+
+type Reports = { reports: LinkedInReports };
 
 /**
  * Takes tasks one at a time and runs them, until the signal stops it. Rejects
@@ -56,7 +81,10 @@ export class Worker {
     private readonly signal: AbortSignal;
     private readonly log: (message: string) => void;
     private readonly timing: Timing;
+    private readonly browser: (BrowserTools & Reports) | null;
     private pausedUntil = 0;
+    private browserPausedUntil = 0;
+    private tidyAt = 0;
     private checkFirst = false;
 
     constructor(
@@ -65,12 +93,14 @@ export class Worker {
         signal: AbortSignal,
         log: (message: string) => void,
         timing = defaultTiming,
+        browser: (BrowserTools & Reports) | null = null,
     ) {
         this.api = api;
         this.ai = ai;
         this.signal = signal;
         this.log = log;
         this.timing = timing;
+        this.browser = browser;
     }
 
     async run(): Promise<void> {
@@ -120,10 +150,16 @@ export class Worker {
     private async next(): Promise<Task | null> {
         // Asks even with nothing to offer, so the web app sees it is alive.
         const capabilities = (await this.aiIsReady()) ? ['ai'] : [];
+        const versions = knownVersions();
+
+        if (this.browserIsReady()) {
+            capabilities.push('browser');
+            Object.assign(versions, await this.browserVersions());
+        }
 
         // Not stopped by the signal: a task handed out meanwhile would be
         // held by nobody until its lease ends.
-        const task = await this.api.next(capabilities, knownVersions());
+        const task = await this.api.next(capabilities, versions);
 
         if (task !== null && this.signal.aborted) {
             await this.giveBack(task);
@@ -132,6 +168,38 @@ export class Worker {
         }
 
         return task;
+    }
+
+    private browserIsReady(): boolean {
+        if (this.browser === null) {
+            return false;
+        }
+
+        if (Date.now() >= this.tidyAt) {
+            this.tidyAt = Date.now() + TIDY_EVERY_MS;
+            void this.browser.screenshots.deleteOld();
+        }
+
+        return (
+            Date.now() >= this.browserPausedUntil &&
+            this.browser.browsers.isInstalled()
+        );
+    }
+
+    /** Without LinkedIn while the web app does not know why it stopped. */
+    private async browserVersions(): Promise<Record<string, number[]>> {
+        const { tasks, reports } = this.browser!;
+        const linkedIn = await reports.deliver(this.api);
+
+        return knownVersions(
+            Object.fromEntries(
+                Object.entries(tasks).filter(
+                    ([, versions]) =>
+                        linkedIn ||
+                        !Object.values(versions).some((task) => task.linkedIn),
+                ),
+            ),
+        );
     }
 
     private async aiIsReady(): Promise<boolean> {
@@ -182,7 +250,17 @@ export class Worker {
         }
     }
 
-    private async answer(task: Task, signal: AbortSignal): Promise<AiAnswer> {
+    private async answer(task: Task, signal: AbortSignal): Promise<TaskAnswer> {
+        const browserTask = this.browser?.tasks[task.type]?.[task.version];
+
+        if (browserTask !== undefined) {
+            return {
+                result: await this.browse(task, browserTask, signal),
+                provider: null,
+                model: null,
+            };
+        }
+
         const prompt = aiTasks[task.type]?.[task.version];
 
         if (prompt === undefined) {
@@ -194,6 +272,58 @@ export class Worker {
             await readTaskSchema(task.type, task.version, 'result'),
             signal,
         );
+    }
+
+    /** Run a browser task, and close its window whatever happens. */
+    private async browse(
+        task: Task,
+        { hosts, profile, run, linkedIn, signIn }: BrowserTask,
+        signal: AbortSignal,
+    ): Promise<Record<string, unknown>> {
+        const { browsers, screenshots } = this.browser!;
+        let window: BrowserWindow | null = null;
+
+        if (linkedIn && task.linkedin_enabled !== true) {
+            throw new BrowserError('not_allowed');
+        }
+
+        try {
+            return await run(task.input, {
+                signal,
+                open: async () =>
+                    (window ??= await browsers.open(
+                        profile,
+                        hosts(task.input),
+                        signal,
+                    )),
+                forget: () => browsers.forget(profile),
+                beforeSubmitting: async () => {
+                    const lease = await this.insist(
+                        () => this.api.startSubmission(task, signal),
+                        signal,
+                    );
+
+                    if (linkedIn && lease.linkedin_enabled !== true) {
+                        throw new BrowserError('not_allowed');
+                    }
+                },
+            });
+        } catch (error) {
+            signal.throwIfAborted();
+
+            // TypeScript does not see that `open` sets it.
+            const opened = window as BrowserWindow | null;
+            const reason = explained(error, opened);
+            const page = opened?.pages().at(-1);
+
+            if (!signIn && page !== undefined) {
+                await screenshots.take(page, codeOf(reason) ?? 'stopped');
+            }
+
+            throw reason;
+        } finally {
+            await (window as BrowserWindow | null)?.close();
+        }
     }
 
     /** Never logs the error itself, which could quote the task. */
@@ -214,11 +344,45 @@ export class Worker {
             return;
         }
 
+        if (error instanceof LinkedInBlocked) {
+            await this.pauseLinkedIn(task, error);
+
+            return;
+        }
+
+        if (error instanceof BrowserError) {
+            if (error.code === 'browser_error') {
+                this.browserPausedUntil =
+                    Date.now() + this.timing.browserPauseMs;
+            }
+
+            this.log(this.stoppedText(task, error.code));
+            await this.stop(task, stateAfter[error.code], error.code);
+
+            return;
+        }
+
         const code = error instanceof AiError ? error.code : 'ai_error';
         this.pausedUntil = Date.now() + this.timing.pauseMs[code];
         this.checkFirst = code === 'ai_signed_out' || code === 'ai_missing';
         this.log(this.stoppedText(task, code));
         await this.stop(task, stateAfter[code], code);
+    }
+
+    /**
+     * Tell the web app first, so that nothing else starts on LinkedIn. If it
+     * does not get through, the note stays and this helper offers no more
+     * LinkedIn work until it does.
+     */
+    private async pauseLinkedIn(
+        task: Task,
+        error: LinkedInBlocked,
+    ): Promise<void> {
+        const reports = this.browser!.reports;
+        await reports.add(error.event);
+        this.log(this.stoppedText(task, codeOf(error)));
+        await reports.deliver(this.api, AbortSignal.timeout(STOP_TIMEOUT_MS));
+        await this.stop(task, 'waiting_for_user', codeOf(error));
     }
 
     /** The person stops the helper. */
@@ -294,8 +458,18 @@ export class Worker {
             const asked = Date.now();
 
             try {
-                seconds = await this.api.renew(task, done);
+                const lease = await this.api.renew(task, done);
+                seconds = lease.lease_seconds;
                 end = asked + seconds * 1000;
+
+                if (
+                    lease.linkedin_enabled !== true &&
+                    this.browser?.tasks[task.type]?.[task.version]?.linkedIn
+                ) {
+                    lost.abort(new BrowserError('not_allowed'));
+
+                    return;
+                }
             } catch (error) {
                 if (done.aborted) {
                     return;
@@ -320,10 +494,34 @@ export class Worker {
         await sleep(ms, undefined, { signal }).catch(() => undefined);
     }
 
-    private stoppedText(
-        task: Task,
-        code: AiErrorCode | 'helper_stopped',
-    ): string {
+    private stoppedText(task: Task, code: StopCode): string {
         return t('work.stopped', { id: task.id, reason: t(`error.${code}`) });
     }
+}
+
+/** An error that says what to do with the task, and quotes nothing. */
+function explained(error: unknown, window: BrowserWindow | null): Error {
+    if (
+        error instanceof BrowserError ||
+        error instanceof LinkedInBlocked ||
+        error instanceof NotHeldError ||
+        error instanceof UnlinkedError ||
+        error instanceof ForbiddenError
+    ) {
+        return error;
+    }
+
+    return new BrowserError(
+        window?.isClosed ? 'browser_closed' : 'browser_error',
+    );
+}
+
+function codeOf(error: LinkedInBlocked): `linkedin_${BlockingEvent}`;
+function codeOf(error: Error): StopCode | null;
+function codeOf(error: Error): StopCode | null {
+    return error instanceof LinkedInBlocked
+        ? `linkedin_${error.event}`
+        : error instanceof BrowserError
+          ? error.code
+          : null;
 }

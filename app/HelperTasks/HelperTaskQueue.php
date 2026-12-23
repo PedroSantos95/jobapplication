@@ -81,39 +81,59 @@ class HelperTaskQueue
             $this->types->all(),
             fn (HelperTaskType $type) => in_array($type->capability(), $capabilities, true)
                 && ($versions[$type->name()] ?? []) !== []
-                && $type->isAllowed(),
+                && $type->isAllowed()
+                && $type->canStart($helper),
         );
 
-        if ($types === []) {
-            return null;
+        while ($types !== []) {
+            $task = HelperTask::query()
+                ->where('state', HelperTaskState::Queued)
+                ->where('executor', HelperTaskExecutor::Helper)
+                ->where(function (Builder $query) use ($types, $versions): void {
+                    foreach ($types as $name => $type) {
+                        $query->orWhere(fn (Builder $query) => $query
+                            ->where('type', $name)
+                            ->whereIn('version', $versions[$name]));
+                    }
+                })
+                ->oldest('id')
+                ->first();
+
+            if ($task === null) {
+                return null;
+            }
+
+            if ($this->handOut($task, $types[$task->type], $helper)) {
+                return $task;
+            }
+
+            // Another request was faster, so this may no longer be possible.
+            $types = array_filter($types, fn (HelperTaskType $type) => $type->canStart($helper));
         }
 
-        $next = HelperTask::query()
-            ->where('state', HelperTaskState::Queued)
-            ->where('executor', HelperTaskExecutor::Helper)
-            ->where(function (Builder $query) use ($types, $versions): void {
-                foreach ($types as $name => $type) {
-                    $query->orWhere(fn (Builder $query) => $query
-                        ->where('type', $name)
-                        ->whereIn('version', $versions[$name]));
-                }
-            })
-            ->oldest('id');
+        return null;
+    }
 
-        while (($task = $next->first()) !== null) {
+    private function handOut(HelperTask $task, HelperTaskType $type, Helper $helper): bool
+    {
+        DB::beginTransaction();
+
+        try {
             $taken = $this->move($task, HelperTaskState::Running, [
                 'attempts' => $task->attempts + 1,
                 'helper_id' => $helper->id,
                 'lease_expires_at' => $this->leaseEnd(),
                 'error_code' => null,
-            ]);
+            ]) && $type->start($task, $helper);
 
-            if ($taken) {
-                return $task;
-            }
+            $taken ? DB::commit() : DB::rollBack();
+
+            return $taken;
+        } catch (Throwable $exception) {
+            DB::rollBack();
+
+            throw $exception;
         }
-
-        return null;
     }
 
     /**

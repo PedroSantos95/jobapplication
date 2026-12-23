@@ -10,6 +10,9 @@ How the web app and the desktop helper work together. Both read the JSON Schemas
 - `read_cv` finds the facts stated in a CV. The AI gets `instructions` as they are, and `cv` marked as data. Each fact has a `quote`, which the web app looks for in the CV. A month may be only a year, and what the CV does not say is `null`.
 - `tailor_application` writes a CV, a letter and an email for one job. The AI gets `instructions` as they are, and `job` and `profile` marked as data. It never gets `contact`. The web app refuses a result that names a fact outside `profile` or puts a line under the wrong job. Version 2 adds two optional fields to the input: `request`, what the person asked to change, already part of `instructions`, and `previous`, the text of the newest version, which goes to the AI as data. The result is the same as in version 1.
 
+- `linkedin_connect` opens LinkedIn in the window of the helper and waits up to ten minutes while the person signs in. The result says only whether there is a session.
+- `linkedin_disconnect` deletes that session from the computer.
+
 ## Linking
 
 A helper gets its token with `POST /api/helper/v1/link`, the only request without one. The body has `code`, which the person copies from the web app, `name`, the name of the computer, and `version`, the version of the helper such as `0.1.0`. The answer is 201 with `token`, shown only once. A code works once and for ten minutes. Case, spaces and hyphens do not matter.
@@ -31,6 +34,7 @@ Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept:
 | `tasks/{id}/submission` | `attempt`                                | The same. Ask right before submitting anything, and only then submit |
 | `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model` | `state`, `error_code`                                                |
 | `tasks/{id}/stop`       | `attempt`, `state`, `error_code`         | `state`, `error_code`                                                |
+| `linkedin/report`       | `event`                                  | `paused`                                                             |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
 - A task has `id`, `type`, `version`, `capability`, `attempt`, `input`, `lease_seconds`, `lease_expires_at` and `linkedin_enabled`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
@@ -50,6 +54,17 @@ The codes of the helper for AI tasks, and the state it asks for:
 | `ai_error`       | `queued`           | Any other problem of the AI                    |
 | `helper_stopped` | `queued`           | The person stopped the helper                  |
 
+The codes for browser tasks:
+
+| Code                  | State              | When                                                          |
+| --------------------- | ------------------ | ------------------------------------------------------------- |
+| `browser_missing`     | `waiting_for_user` | Neither Edge nor Chrome is installed                          |
+| `browser_closed`      | `waiting_for_user` | The person closed the window                                  |
+| `browser_error`       | `queued`           | Any other problem of the browser                              |
+| `address_not_allowed` | `failed`           | A page led to a site the task may not open                    |
+| `not_allowed`         | `failed`           | LinkedIn is switched off. The helper opened nothing there     |
+| `linkedin_<event>`    | `waiting_for_user` | LinkedIn objected. The event is one of those that pause below |
+
 The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired` and `may_have_submitted`.
 
 | Status | Meaning                                                                                                      |
@@ -63,6 +78,23 @@ The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired
 | 5xx    | Nothing changed. Send the same request again                                                                 |
 
 Sending the same result again is safe: it answers 200 and counts once.
+
+## LinkedIn
+
+The web app hands out one LinkedIn task at a time to each person, with a pause after each, within the daily limits, and only to the computer that has the session. The others stay in the queue, so `task` may be `null` while some wait.
+
+`linkedin/report` tells it what happened on LinkedIn, whatever became of the task. Send it before stopping the task, and take no LinkedIn task until it is accepted. Sending it again is safe. It answers 404 while LinkedIn is switched off: keep it and send it later.
+
+| Event             | Effect                                                             |
+| ----------------- | ------------------------------------------------------------------ |
+| `captcha`         | Pauses all LinkedIn work until the person resumes it               |
+| `security_check`  | The same                                                           |
+| `warning`         | The same. Also when LinkedIn refuses to answer                     |
+| `sign_in_page`    | The same. A page that needs no session asked for one               |
+| `signed_out`      | The same, and this computer no longer has a session                |
+| `session_removed` | This computer no longer has a session. The person removed it there |
+
+Never send anything else about the account, such as an address, a name or text from a page.
 
 ## States
 

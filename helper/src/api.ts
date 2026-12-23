@@ -1,5 +1,5 @@
-import type { AiAnswer } from './ai/provider.ts';
 import type { Link } from './link.ts';
+import type { LinkedInEvent } from './linkedin/pages.ts';
 
 /** `contracts/README.md` describes the API. */
 export type Task = {
@@ -9,6 +9,19 @@ export type Task = {
     attempt: number;
     input: Record<string, unknown>;
     lease_seconds: number;
+
+    /** Missing counts as off. */
+    linkedin_enabled?: boolean;
+};
+
+/** For how long the task is held from now on, and what may be done with it. */
+export type Lease = { lease_seconds: number; linkedin_enabled?: boolean };
+
+/** What a task produced. Only an AI task says which AI answered. */
+export type TaskAnswer = {
+    result: unknown;
+    provider: string | null;
+    model: string | null;
 };
 
 export type StopState = 'queued' | 'failed' | 'waiting_for_user';
@@ -80,21 +93,34 @@ export class HelperApi {
         return (answer as { task: Task | null }).task;
     }
 
-    /** Returns for how many seconds the task is held from now on. */
-    async renew(task: Task, signal?: AbortSignal): Promise<number> {
-        const answer = await this.send(
+    async renew(task: Task, signal?: AbortSignal): Promise<Lease> {
+        return (await this.send(
             `tasks/${task.id}/renew`,
             { attempt: task.attempt },
             signal,
-        );
+        )) as Lease;
+    }
 
-        return (answer as { lease_seconds: number }).lease_seconds;
+    /** Ask right before submitting anything, and submit only if it resolves. */
+    async startSubmission(task: Task, signal?: AbortSignal): Promise<Lease> {
+        return (await this.send(
+            `tasks/${task.id}/submission`,
+            { attempt: task.attempt },
+            signal,
+        )) as Lease;
+    }
+
+    async reportLinkedIn(
+        event: LinkedInEvent,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        await this.send('linkedin/report', { event }, signal);
     }
 
     /** False when the web app refused the result, which fails the task. */
     async complete(
         task: Task,
-        { result, provider, model }: AiAnswer,
+        { result, provider, model }: TaskAnswer,
         signal?: AbortSignal,
     ): Promise<boolean> {
         const response = await this.request(

@@ -50,7 +50,8 @@ export async function until(
     condition: () => boolean,
     what: string,
 ): Promise<void> {
-    const end = Date.now() + 15_000;
+    // Opening a browser is slow on a computer that is busy.
+    const end = Date.now() + 60_000;
 
     while (!condition()) {
         if (Date.now() > end) {

@@ -19,6 +19,7 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             linkedInEnabled: boolean;
+            linkedInPaused: boolean;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

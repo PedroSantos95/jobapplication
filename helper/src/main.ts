@@ -10,9 +10,14 @@ import {
     linkComputer,
     UnlinkedError,
 } from './api.ts';
+import { Browsers } from './browser/browser.ts';
+import { Screenshots } from './browser/screenshots.ts';
+import { browserTasks } from './browser/tasks.ts';
+import { dataFolder } from './folder.ts';
 import { helperVersion } from './index.ts';
 import { WindowsLinkStore } from './link.ts';
 import type { LinkStore } from './link.ts';
+import { LinkedInReports } from './linkedin/reports.ts';
 import { logLine, t } from './text.ts';
 import { Worker } from './worker.ts';
 
@@ -68,6 +73,7 @@ export async function start(
     signal: AbortSignal,
     askYes: ((question: string) => Promise<boolean>) | null,
     timing?: ConstructorParameters<typeof Worker>[4],
+    browser?: ConstructorParameters<typeof Worker>[5],
 ): Promise<number> {
     const saved = await store.read();
 
@@ -90,6 +96,7 @@ export async function start(
             signal,
             (message) => console.log(logLine(message)),
             timing,
+            browser,
         ).run();
     } catch (error) {
         if (error instanceof ForbiddenError) {
@@ -113,6 +120,38 @@ export async function start(
     }
 
     console.log(t('start.stopped'));
+
+    return 0;
+}
+
+/**
+ * Delete the LinkedIn session of this computer. It works without a link and
+ * with LinkedIn switched off. The web app hears about it when it can.
+ */
+export async function forgetLinkedIn(
+    store: LinkStore,
+    browsers: Pick<Browsers, 'forget'>,
+    reports: LinkedInReports,
+): Promise<number> {
+    try {
+        await browsers.forget('linkedin');
+    } catch {
+        console.error(t('forget_linkedin.failed'));
+
+        return 1;
+    }
+
+    await reports.add('session_removed');
+    console.log(t('forget_linkedin.done'));
+
+    const saved = await store.read();
+
+    if (saved !== null) {
+        // Otherwise the helper tells it when it next starts.
+        await reports
+            .deliver(new HelperApi(saved, helperVersion))
+            .catch(() => undefined);
+    }
 
     return 0;
 }
@@ -159,7 +198,7 @@ async function ask(question: string): Promise<string> {
 }
 
 async function main([command = 'start', ...args]: string[]): Promise<number> {
-    if (command !== 'link' && command !== 'start') {
+    if (!['link', 'start', 'forget-linkedin'].includes(command)) {
         console.log(t('usage'));
 
         return command === 'help' ? 0 : 1;
@@ -177,6 +216,14 @@ async function main([command = 'start', ...args]: string[]): Promise<number> {
         return link(store, args[0], async () => {
             return args[1] ?? ask(t('link.code'));
         });
+    }
+
+    const folder = dataFolder();
+    const browsers = new Browsers(folder);
+    const reports = new LinkedInReports(folder);
+
+    if (command === 'forget-linkedin') {
+        return forgetLinkedIn(store, browsers, reports);
     }
 
     const stopping = new AbortController();
@@ -198,6 +245,13 @@ async function main([command = 'start', ...args]: string[]): Promise<number> {
         process.stdin.isTTY
             ? async (question) => /^s/i.test((await ask(question)).trim())
             : null,
+        undefined,
+        {
+            browsers,
+            reports,
+            screenshots: new Screenshots(folder),
+            tasks: browserTasks,
+        },
     );
 }
 

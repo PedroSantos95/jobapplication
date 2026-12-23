@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
+    BriefcaseBusiness,
     ChevronRight,
     ListTodo,
     Monitor,
@@ -13,6 +14,7 @@ import { t } from '@/lib/i18n';
 import { edit as admin } from '@/routes/admin/settings';
 import { index as helperTasks } from '@/routes/helper-tasks';
 import { index as helpers } from '@/routes/helpers';
+import { show as linkedIn } from '@/routes/linkedin';
 import { edit } from '@/routes/profile';
 import { index } from '@/routes/settings';
 
@@ -37,6 +39,16 @@ const entries = computed(() => [
         href: helperTasks(),
         icon: ListTodo,
     },
+    ...(page.props.linkedInEnabled
+        ? [
+              {
+                  title: t('linkedin.title'),
+                  description: t('settings.linkedin_description'),
+                  href: linkedIn(),
+                  icon: BriefcaseBusiness,
+              },
+          ]
+        : []),
     {
         title: t('nav.account'),
         description: t('settings.account_description'),

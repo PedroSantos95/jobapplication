@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Helper\LinkedInController;
 use App\Http\Controllers\Helper\TaskController;
+use App\Http\Middleware\EnsureLinkedInIsOn;
 use Illuminate\Support\Facades\Route;
 
 // The API of the desktop helper. `contracts/README.md` describes it.
@@ -11,3 +13,7 @@ Route::controller(TaskController::class)->prefix('tasks')->name('tasks.')->group
     Route::post('{task}/result', 'complete')->name('result');
     Route::post('{task}/stop', 'stop')->name('stop');
 });
+
+Route::post('linkedin/report', [LinkedInController::class, 'report'])
+    ->middleware(EnsureLinkedInIsOn::class)
+    ->name('linkedin.report');

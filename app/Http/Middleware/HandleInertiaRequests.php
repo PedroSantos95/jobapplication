@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\LinkedInAccount;
 use App\Support\LinkedInIntegration;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -45,6 +46,10 @@ class HandleInertiaRequests extends Middleware
             ],
             // Screens show anything about LinkedIn only when this is true.
             'linkedInEnabled' => fn () => $request->user() !== null && app(LinkedInIntegration::class)->isOn(),
+            // Every screen says so, because nothing resumes by itself.
+            'linkedInPaused' => fn () => $request->user() !== null
+                && app(LinkedInIntegration::class)->isOn()
+                && LinkedInAccount::query()->whereNotNull('paused_at')->exists(),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

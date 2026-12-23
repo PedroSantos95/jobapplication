@@ -1,0 +1,7 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_connect:v1:input",
+    "description": "Open LinkedIn and wait while the person signs in, if they are not signed in yet.",
+    "type": "object",
+    "additionalProperties": false
+}

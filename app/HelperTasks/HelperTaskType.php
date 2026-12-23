@@ -3,6 +3,7 @@
 namespace App\HelperTasks;
 
 use App\Enums\HelperCapability;
+use App\Models\Helper;
 use App\Models\HelperTask;
 use JsonException;
 use Opis\JsonSchema\Validator;
@@ -36,6 +37,24 @@ abstract class HelperTaskType
      * switch. Everything about LinkedIn extends LinkedInTask.
      */
     public function isAllowed(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether a queued task of this type may be handed to this helper right
+     * now. If not, it stays in the queue.
+     */
+    public function canStart(Helper $helper): bool
+    {
+        return true;
+    }
+
+    /**
+     * Runs in the transaction that hands the task out. False undoes it, and
+     * the task stays in the queue.
+     */
+    public function start(HelperTask $task, Helper $helper): bool
     {
         return true;
     }
