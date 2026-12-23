@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { Sparkles } from '@lucide/vue';
 import { ref, watch } from 'vue';
+import AiSelect from '@/components/AiSelect.vue';
 import ReadinessAlerts from '@/components/applications/ReadinessAlerts.vue';
 import OptionSelect from '@/components/career-profile/OptionSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import type { AiChoice, AiName } from '@/lib/ai';
 import { canAsk, draftLanguages } from '@/lib/applications';
 import type { DraftLanguage, Readiness } from '@/lib/applications';
 import { t } from '@/lib/i18n';
@@ -27,6 +29,7 @@ const props = defineProps<{
     url: string;
     language: DraftLanguage;
     readiness: Readiness;
+    ai: AiChoice;
     /** Whether to ask what to change in the version there is. */
     canRequest?: boolean;
 }>();
@@ -34,12 +37,14 @@ const props = defineProps<{
 const open = defineModel<boolean>('open', { required: true });
 
 const language = ref<string>(props.language);
+const chosenAi = ref<AiName>(props.ai.default);
 const request = ref('');
 const processing = ref(false);
 
 watch(open, (now) => {
     if (now) {
         language.value = props.language;
+        chosenAi.value = props.ai.default;
         request.value = '';
     }
 });
@@ -49,6 +54,7 @@ function submit(): void {
         props.url,
         {
             language: language.value,
+            ai: chosenAi.value,
             ...(props.canRequest ? { request: request.value } : {}),
         },
         {
@@ -113,6 +119,7 @@ function submit(): void {
                         {{ t('applications.language_help') }}
                     </p>
                 </div>
+                <AiSelect id="draft-ai" v-model="chosenAi" :ai="ai" />
             </form>
 
             <DialogFooter class="gap-2">

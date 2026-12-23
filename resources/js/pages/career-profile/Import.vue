@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue';
 import ImportForm from '@/components/career-profile/ImportForm.vue';
 import ProposalSection from '@/components/career-profile/ProposalSection.vue';
 import Heading from '@/components/Heading.vue';
+import TaskAiChange from '@/components/TaskAiChange.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +24,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import type { AiChoice } from '@/lib/ai';
 import { stoppedReason } from '@/lib/applications';
 import type { Readiness } from '@/lib/applications';
 import type { CareerFact, CareerFactKind } from '@/lib/careerFacts';
@@ -43,6 +45,7 @@ const props = defineProps<{
     proposals: Proposal[];
     facts: CareerFact[];
     helper: Readiness['helper'];
+    ai: AiChoice;
     maxKilobytes: number;
     maxMegabytes: string;
 }>();
@@ -107,6 +110,7 @@ const options = {
         <ImportForm
             v-if="props.import === null"
             :helper="helper"
+            :ai="ai"
             :max-kilobytes="maxKilobytes"
             :max-megabytes="maxMegabytes"
         />
@@ -159,6 +163,7 @@ const options = {
                             {{ t('applications.helper_away') }}
                         </p>
                         <p>{{ t('career_import.can_leave') }}</p>
+                        <TaskAiChange v-if="task" :task="task" />
                     </AlertDescription>
                 </Alert>
                 <Alert v-else-if="!props.import.read" data-test="stopped">
@@ -186,6 +191,7 @@ const options = {
                             {{ t('helper_tasks.retry') }}
                         </Button>
                         <p v-else>{{ t('career_import.start_over') }}</p>
+                        <TaskAiChange v-if="task" :task="task" />
                     </AlertDescription>
                 </Alert>
                 <Alert

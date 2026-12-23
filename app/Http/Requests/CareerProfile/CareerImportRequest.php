@@ -2,10 +2,12 @@
 
 namespace App\Http\Requests\CareerProfile;
 
+use App\Enums\AiProvider;
 use App\Models\CareerImport;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 /**
  * A CV as a file or as pasted text. CvFile checks what the file really is.
@@ -20,13 +22,14 @@ class CareerImportRequest extends FormRequest
     }
 
     /**
-     * @return array<string, list<string>>
+     * @return array<string, list<mixed>>
      */
     public function rules(): array
     {
         return [
             'cv' => ['required_without:text', 'nullable', 'file', 'max:'.self::maxKilobytes()],
             'text' => ['required_without:cv', 'nullable', 'string', 'min:50', 'max:'.config('career_import.max_characters')],
+            'ai' => ['nullable', Rule::enum(AiProvider::class)],
         ];
     }
 

@@ -106,12 +106,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('code', 'storeCode')->middleware('throttle:20,1,helper-code')->name('code');
         Route::post('check', 'check')->name('check');
+        Route::put('ai', 'updateAi')->name('ai');
         Route::delete('{helper}', 'destroy')->whereNumber('helper')->name('destroy');
     });
     Route::prefix('settings/helper/tasks')->name('helper-tasks.')->controller(HelperTaskController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('{task}/retry', 'retry')->name('retry');
         Route::post('{task}/cancel', 'cancel')->name('cancel');
+        Route::post('{task}/ai', 'changeAi')->name('ai');
     });
     Route::middleware(EnsureLinkedInIsOn::class)->prefix('settings/linkedin')->name('linkedin.')->controller(LinkedInController::class)->group(function () {
         Route::get('/', 'show')->name('show');

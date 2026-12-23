@@ -2,6 +2,8 @@ import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { AddressError, parseServerAddress } from './address.ts';
 import { ClaudeCode } from './ai/claude.ts';
+import { Codex } from './ai/codex.ts';
+import { aiPrograms } from './ai/provider.ts';
 import type { AiProvider } from './ai/provider.ts';
 import {
     ForbiddenError,
@@ -20,6 +22,7 @@ import type { LinkStore } from './link.ts';
 import { LinkedInReports } from './linkedin/reports.ts';
 import { logLine, t } from './text.ts';
 import { Worker } from './worker.ts';
+import type { KnownAi } from './worker.ts';
 
 export async function link(
     store: LinkStore,
@@ -69,7 +72,7 @@ export async function link(
 
 export async function start(
     store: LinkStore,
-    ai: AiProvider,
+    providers: AiProvider[],
     signal: AbortSignal,
     askYes: ((question: string) => Promise<boolean>) | null,
     timing?: ConstructorParameters<typeof Worker>[4],
@@ -83,7 +86,9 @@ export async function start(
         return 1;
     }
 
-    if (!(await prepareAi(ai, askYes))) {
+    const ais = await prepareAis(providers, askYes);
+
+    if (!ais.some(({ status }) => status === 'ready')) {
         return 1;
     }
 
@@ -92,7 +97,7 @@ export async function start(
     try {
         await new Worker(
             new HelperApi(saved, helperVersion),
-            ai,
+            ais,
             signal,
             (message) => console.log(logLine(message)),
             timing,
@@ -156,31 +161,43 @@ export async function forgetLinkedIn(
     return 0;
 }
 
-/** Explain what is missing, and offer Claude Code's own sign-in. */
-async function prepareAi(
-    ai: AiProvider,
+/**
+ * Say how each AI is. One is enough, so the program's own sign-in is only
+ * offered while there is none.
+ */
+async function prepareAis(
+    providers: AiProvider[],
     askYes: ((question: string) => Promise<boolean>) | null,
-): Promise<boolean> {
-    let status = await ai.status();
+): Promise<KnownAi[]> {
+    const ais = await Promise.all(
+        providers.map(async (provider) => ({
+            provider,
+            status: await provider.status(),
+        })),
+    );
+    const isReady = () => ais.some(({ status }) => status === 'ready');
 
-    if (status === 'signed_out') {
-        console.error(t('claude.signed_out'));
+    for (const { provider, status } of ais) {
+        console.log(t(`ai.${status}`, aiPrograms[provider.name]));
+    }
 
-        if (askYes !== null && (await askYes(t('claude.sign_in')))) {
-            await ai.signIn();
-            status = await ai.status();
-        }
-
-        if (status === 'signed_out') {
-            console.error(t('claude.sign_in_later'));
+    for (const ai of ais) {
+        if (
+            !isReady() &&
+            ai.status === 'signed_out' &&
+            askYes !== null &&
+            (await askYes(t('ai.sign_in', aiPrograms[ai.provider.name])))
+        ) {
+            await ai.provider.signIn();
+            ai.status = await ai.provider.status();
         }
     }
 
-    if (status === 'missing') {
-        console.error(t('claude.missing'));
+    if (!isReady()) {
+        console.error(t('ai.none'));
     }
 
-    return status === 'ready';
+    return ais;
 }
 
 async function ask(question: string): Promise<string> {
@@ -240,7 +257,7 @@ async function main([command = 'start', ...args]: string[]): Promise<number> {
 
     return start(
         store,
-        new ClaudeCode(),
+        [new ClaudeCode(), new Codex()],
         stopping.signal,
         process.stdin.isTTY
             ? async (question) => /^s/i.test((await ask(question)).trim())

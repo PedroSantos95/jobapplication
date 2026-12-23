@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AiProvider;
 use App\Exceptions\HelperTaskNotAllowed;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\HelperTask;
+use App\Support\AiChoice;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,7 +23,7 @@ class HelperTaskController extends Controller
 
     public function __construct(private HelperTaskQueue $queue) {}
 
-    public function index(): Response
+    public function index(AiChoice $ai): Response
     {
         Gate::authorize('viewAny', HelperTask::class);
 
@@ -34,6 +37,7 @@ class HelperTaskController extends Controller
                 ->get()
                 ->map(fn (HelperTask $task) => [
                     ...$task->only(['id', 'type', 'state', 'error_code', 'attempts', 'max_attempts', 'created_at', 'finished_at']),
+                    ...$ai->forTask($task),
                     'may_have_submitted' => $task->mayHaveSubmitted(),
                     'can_retry' => $this->queue->canRetry($task),
                     'can_cancel' => $task->canCancel(),
@@ -57,6 +61,27 @@ class HelperTaskController extends Controller
         } catch (HelperTaskNotAllowed) {
             return $this->done('error', __('helper_tasks.error.not_allowed'));
         }
+    }
+
+    /**
+     * Give the task to another AI. Several pages offer this, and the person
+     * stays on the one they were.
+     */
+    public function changeAi(Request $request, HelperTask $task): RedirectResponse
+    {
+        Gate::authorize('update', $task);
+        $data = $request->validate(['ai' => ['required', Rule::enum(AiProvider::class)]], attributes: ['ai' => __('ai.field')]);
+        $ai = AiProvider::from($data['ai']);
+
+        try {
+            $this->queue->changeAi($task, $ai)
+                ? $this->done('success', __('ai.changed', ['ai' => $ai->label()]))
+                : $this->done('info', __('helper_tasks.changed'));
+        } catch (HelperTaskNotAllowed) {
+            $this->done('error', __('helper_tasks.error.not_allowed'));
+        }
+
+        return back(fallback: route('helper-tasks.index'));
     }
 
     public function cancel(HelperTask $task): RedirectResponse

@@ -6,7 +6,9 @@ import {
     check,
     destroy,
     storeCode,
+    updateAi,
 } from '@/actions/App/Http/Controllers/HelperController';
+import AiSelect from '@/components/AiSelect.vue';
 import CopyCommand from '@/components/CopyCommand.vue';
 import EmptyPage from '@/components/EmptyPage.vue';
 import Heading from '@/components/Heading.vue';
@@ -20,15 +22,21 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import type { AiChoice, AiName } from '@/lib/ai';
 import { formatMoment } from '@/lib/dates';
-import { hasNewHelper, linkCommand, startCommand } from '@/lib/helpers';
+import {
+    aiStatusTexts,
+    hasNewHelper,
+    linkCommand,
+    startCommand,
+} from '@/lib/helpers';
 import type { Helper, LinkCode } from '@/lib/helpers';
 import { t } from '@/lib/i18n';
 import { index as tasks } from '@/routes/helper-tasks';
 import { index } from '@/routes/helpers';
 import { index as settings } from '@/routes/settings';
 
-const props = defineProps<{ helpers: Helper[] }>();
+const props = defineProps<{ helpers: Helper[]; ai: AiChoice }>();
 
 defineOptions({
     layout: {
@@ -56,8 +64,13 @@ const waiting = computed(
     () => linking.value !== null && !linked.value && !expired.value,
 );
 
+const defaultAi = computed({
+    get: () => props.ai.default,
+    set: (ai: AiName) => router.put(updateAi().url, { ai }, progress),
+});
+
 // So the computer shows up by itself once the code is used.
-const poll = usePoll(3000, { only: ['helpers'] }, { autoStart: false });
+const poll = usePoll(3000, { only: ['helpers', 'ai'] }, { autoStart: false });
 watch(waiting, (now) => (now ? poll.start() : poll.stop()));
 onBeforeUnmount(() => clearTimeout(expiry));
 
@@ -185,6 +198,14 @@ function details(helper: Helper): string {
                     <p class="text-sm text-muted-foreground">
                         {{ details(helper) }}
                     </p>
+                    <p
+                        v-for="text in aiStatusTexts(helper)"
+                        :key="text"
+                        class="text-sm"
+                        data-test="ai-status"
+                    >
+                        {{ text }}
+                    </p>
                 </div>
                 <Button
                     variant="ghost"
@@ -199,6 +220,17 @@ function details(helper: Helper): string {
                 </Button>
             </li>
         </ul>
+
+        <AiSelect
+            v-if="helpers.length > 0"
+            id="default-ai"
+            v-model="defaultAi"
+            class="mt-6 max-w-sm"
+            :ai="ai"
+            :label="t('ai.default')"
+            :help="t('ai.default_help')"
+            all
+        />
 
         <div class="mt-4 flex flex-wrap gap-2">
             <Button

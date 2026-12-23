@@ -24,10 +24,12 @@ import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
 import StatusDialog from '@/components/applications/StatusDialog.vue';
 import Heading from '@/components/Heading.vue';
+import TaskAiChange from '@/components/TaskAiChange.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import type { AiChoice, TaskAi } from '@/lib/ai';
 import { closedNotice, stoppedReason } from '@/lib/applications';
 import type {
     Application,
@@ -54,11 +56,12 @@ import { show as showJob } from '@/routes/jobs';
 
 const props = defineProps<{
     application: Application;
-    task: Pick<HelperTask, 'state' | 'error_code'> | null;
+    task: (Pick<HelperTask, 'id' | 'state' | 'error_code'> & TaskAi) | null;
     versions: DraftVersion[];
     approval: Approval | null;
     draft: Draft | null;
     readiness: Readiness;
+    ai: AiChoice;
     history: History;
     /** Whether this installation can send from Gmail. */
     can_email: boolean;
@@ -199,6 +202,7 @@ watch(
             :url="again(application.id).url"
             :language="application.language"
             :readiness="readiness"
+            :ai="ai"
             :can-request="versions.length > 0"
         />
 
@@ -235,6 +239,7 @@ watch(
                     >
                         {{ t('applications.helper_away') }}
                     </p>
+                    <TaskAiChange v-if="task" :task="task" />
                 </AlertDescription>
             </Alert>
             <Alert v-else-if="stopped" class="mb-6" data-test="stopped">
@@ -242,7 +247,10 @@ watch(
                 <AlertTitle class="line-clamp-none">{{
                     t('applications.task_stopped')
                 }}</AlertTitle>
-                <AlertDescription>{{ stopped }}</AlertDescription>
+                <AlertDescription>
+                    <p>{{ stopped }}</p>
+                    <TaskAiChange v-if="task" :task="task" />
+                </AlertDescription>
             </Alert>
         </div>
 

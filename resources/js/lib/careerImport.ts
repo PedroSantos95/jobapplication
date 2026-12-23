@@ -1,3 +1,4 @@
+import type { TaskAi } from './ai.ts';
 import { factFields, factTitle } from './careerFacts.ts';
 import type { CareerFact, CareerFactKind } from './careerFacts.ts';
 import type { HelperTask } from './helperTasks.ts';
@@ -9,7 +10,10 @@ export type CareerImport = {
     /** Whether the proposals arrived. */
     read: boolean;
     created_at: string;
-    task: Pick<HelperTask, 'state' | 'error_code' | 'can_retry'> | null;
+    task:
+        | (Pick<HelperTask, 'id' | 'state' | 'error_code' | 'can_retry'> &
+              TaskAi)
+        | null;
 };
 
 export type Proposal = {

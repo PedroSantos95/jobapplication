@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AiProvider;
 use App\Enums\HelperTaskState;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\Helper;
 use App\Models\HelperLinkCode;
 use App\Models\HelperTask;
+use App\Support\AiChoice;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,7 +22,7 @@ use Inertia\Response;
  */
 class HelperController extends Controller
 {
-    public function index(): Response
+    public function index(AiChoice $ai): Response
     {
         Gate::authorize('viewAny', Helper::class);
 
@@ -26,8 +30,23 @@ class HelperController extends Controller
             'helpers' => Helper::query()
                 ->latest('id')
                 ->get()
-                ->map(fn (Helper $helper) => $helper->only(['id', 'name', 'version', 'last_seen_at'])),
+                ->map(fn (Helper $helper) => $helper->only(['id', 'name', 'version', 'last_seen_at', 'ai_status'])),
+            'ai' => $ai->forPage(),
         ]);
+    }
+
+    /**
+     * The AI for new requests. The tasks there are keep theirs.
+     */
+    public function updateAi(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['ai' => ['required', Rule::enum(AiProvider::class)]], attributes: ['ai' => __('ai.field')]);
+        $ai = AiProvider::from($data['ai']);
+        $request->user()->forceFill(['ai_provider' => $ai])->save();
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('ai.default_saved', ['ai' => $ai->label()])]);
+
+        return to_route('helpers.index');
     }
 
     public function storeCode(): RedirectResponse

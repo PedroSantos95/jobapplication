@@ -53,7 +53,7 @@ class SaveFitAssessments
                     ], $answer['questions']),
                 ],
                 'facts' => $this->withParents(array_intersect_key($facts->all(), array_flip($cited)), $facts),
-                'provider' => $task->ai_provider,
+                'provider' => $task->ai_provider?->value,
                 'model' => $task->ai_model,
             ]);
         }

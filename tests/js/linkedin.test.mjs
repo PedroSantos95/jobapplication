@@ -49,7 +49,8 @@ await test('each browser and LinkedIn problem has a text of its own', () => {
         'from_the_future',
     ];
 
-    assert.equal(new Set(codes.map(taskError)).size, codes.length);
+    const texts = codes.map((code) => taskError(code));
+    assert.equal(new Set(texts).size, codes.length);
 });
 
 const search = (state, counts = {}) => ({

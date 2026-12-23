@@ -1,13 +1,24 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AiError } from './ai/provider.ts';
-import type { AiErrorCode, AiProvider } from './ai/provider.ts';
+import { AiError, aiPrograms } from './ai/provider.ts';
+import type {
+    AiErrorCode,
+    AiName,
+    AiProvider,
+    AiStatus,
+} from './ai/provider.ts';
 import {
     ForbiddenError,
     NotHeldError,
     UnlinkedError,
     UnreachableError,
 } from './api.ts';
-import type { HelperApi, StopState, Task, TaskAnswer } from './api.ts';
+import type {
+    AiReport,
+    HelperApi,
+    StopState,
+    Task,
+    TaskAnswer,
+} from './api.ts';
 import type { BrowserWindow } from './browser/browser.ts';
 import { BrowserError } from './browser/errors.ts';
 import type { BrowserErrorCode } from './browser/errors.ts';
@@ -26,7 +37,10 @@ export type Timing = {
     /** How long to leave the AI alone after each problem. */
     pauseMs: Record<AiErrorCode, number>;
 
-    /** The same for the browser, after a problem that may go away. */
+    /** How long an AI counts as ready before it is asked again. */
+    recheckMs: number;
+
+    /** How long to leave the browser alone, after a problem that may go away. */
     browserPauseMs: number;
 };
 
@@ -39,6 +53,7 @@ type StopCode =
 export const defaultTiming: Timing = {
     pollMinMs: 2_000,
     pollMaxMs: 30_000,
+    recheckMs: 10 * 60_000,
     pauseMs: {
         // Otherwise one limit would use up every task in the queue.
         ai_limit: 5 * 60_000,
@@ -72,32 +87,44 @@ const TIDY_EVERY_MS = 60 * 60_000;
 
 type Reports = { reports: LinkedInReports };
 
+/** An AI, with what is known about it. */
+export type KnownAi = { provider: AiProvider; status: AiStatus };
+
+/** A problem with one AI says nothing about the others. */
+type WatchedAi = KnownAi & { pausedUntil: number; checkAt: number };
+
 /**
  * Takes tasks one at a time and runs them, until the signal stops it. Rejects
  * with UnlinkedError or ForbiddenError when the web app no longer wants it.
  */
 export class Worker {
     private readonly api: HelperApi;
-    private readonly ai: AiProvider;
+    private readonly ais: WatchedAi[];
     private readonly signal: AbortSignal;
     private readonly log: (message: string) => void;
     private readonly timing: Timing;
     private readonly browser: (BrowserTools & Reports) | null;
-    private pausedUntil = 0;
     private browserPausedUntil = 0;
     private tidyAt = 0;
-    private checkFirst = false;
 
     constructor(
         api: HelperApi,
-        ai: AiProvider,
+        ais: KnownAi[],
         signal: AbortSignal,
         log: (message: string) => void,
         timing = defaultTiming,
         browser: (BrowserTools & Reports) | null = null,
     ) {
         this.api = api;
-        this.ai = ai;
+        this.ais = ais.map((ai) => ({
+            ...ai,
+            pausedUntil: 0,
+            checkAt:
+                Date.now() +
+                (ai.status === 'ready'
+                    ? timing.recheckMs
+                    : timing.pauseMs.ai_signed_out),
+        }));
         this.signal = signal;
         this.log = log;
         this.timing = timing;
@@ -149,8 +176,16 @@ export class Worker {
     }
 
     private async next(): Promise<Task | null> {
+        const ai = Object.fromEntries(
+            await Promise.all(
+                this.ais.map(async (item) => [
+                    item.provider.name,
+                    await this.report(item),
+                ]),
+            ),
+        ) as AiReport;
         // Asks even with nothing to offer, so the web app sees it is alive.
-        const capabilities = (await this.aiIsReady()) ? ['ai'] : [];
+        const capabilities = Object.values(ai).includes('ready') ? ['ai'] : [];
         const versions = knownVersions();
 
         if (this.browserIsReady()) {
@@ -160,7 +195,7 @@ export class Worker {
 
         // Not stopped by the signal: a task handed out meanwhile would be
         // held by nobody until its lease ends.
-        const task = await this.api.next(capabilities, versions);
+        const task = await this.api.next(capabilities, versions, ai);
 
         if (task !== null && this.signal.aborted) {
             await this.giveBack(task);
@@ -203,25 +238,21 @@ export class Worker {
         );
     }
 
-    private async aiIsReady(): Promise<boolean> {
-        if (Date.now() < this.pausedUntil) {
-            return false;
+    private async report(ai: WatchedAi): Promise<AiReport[AiName]> {
+        if (ai.status === 'ready' && Date.now() < ai.pausedUntil) {
+            return 'paused';
         }
 
-        if (this.checkFirst) {
-            const status = await this.ai.status();
-
-            if (status !== 'ready') {
-                this.pausedUntil =
-                    Date.now() + this.timing.pauseMs.ai_signed_out;
-
-                return false;
-            }
-
-            this.checkFirst = false;
+        if (Date.now() >= ai.checkAt) {
+            ai.status = await ai.provider.status();
+            ai.checkAt =
+                Date.now() +
+                (ai.status === 'ready'
+                    ? this.timing.recheckMs
+                    : this.timing.pauseMs.ai_signed_out);
         }
 
-        return true;
+        return ai.status;
     }
 
     private async work(task: Task): Promise<void> {
@@ -268,7 +299,14 @@ export class Worker {
             throw new AiError('ai_error');
         }
 
-        return this.ai.run(
+        const ai = this.aiOf(task);
+
+        // Never another one instead: the person chose this one.
+        if (ai === undefined) {
+            throw new AiError('ai_missing');
+        }
+
+        return ai.provider.run(
             prompt(task.input),
             await readTaskSchema(task.type, task.version, 'result'),
             signal,
@@ -369,8 +407,17 @@ export class Worker {
         }
 
         const code = error instanceof AiError ? error.code : 'ai_error';
-        this.pausedUntil = Date.now() + this.timing.pauseMs[code];
-        this.checkFirst = code === 'ai_signed_out' || code === 'ai_missing';
+        const ai = this.aiOf(task);
+
+        if (ai !== undefined) {
+            ai.pausedUntil = Date.now() + this.timing.pauseMs[code];
+
+            if (code === 'ai_signed_out' || code === 'ai_missing') {
+                ai.status = code === 'ai_missing' ? 'missing' : 'signed_out';
+                ai.checkAt = ai.pausedUntil;
+            }
+        }
+
         this.log(this.stoppedText(task, code));
         await this.stop(task, stateAfter[code], code);
     }
@@ -389,6 +436,11 @@ export class Worker {
         this.log(this.stoppedText(task, codeOf(error)));
         await reports.deliver(this.api, AbortSignal.timeout(STOP_TIMEOUT_MS));
         await this.stop(task, 'waiting_for_user', codeOf(error));
+    }
+
+    /** An older web app names none, and only knew Claude. */
+    private aiOf({ ai_provider: name }: Task): WatchedAi | undefined {
+        return this.ais.find((ai) => ai.provider.name === (name ?? 'claude'));
     }
 
     /** The person stops the helper. */
@@ -501,7 +553,12 @@ export class Worker {
     }
 
     private stoppedText(task: Task, code: StopCode): string {
-        return t('work.stopped', { id: task.id, reason: t(`error.${code}`) });
+        const program = aiPrograms[task.ai_provider ?? 'claude'];
+
+        return t('work.stopped', {
+            id: task.id,
+            reason: t(`error.${code}`, program),
+        });
     }
 }
 

@@ -2,12 +2,14 @@
 import { Link, useForm } from '@inertiajs/vue3';
 import { CircleAlert, FileUp, Sparkles } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AiSelect from '@/components/AiSelect.vue';
 import InputError from '@/components/InputError.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
+import type { AiChoice, AiName } from '@/lib/ai';
 import type { Readiness } from '@/lib/applications';
 import { t } from '@/lib/i18n';
 import { store } from '@/routes/career-imports';
@@ -15,11 +17,16 @@ import { index as helpers } from '@/routes/helpers';
 
 const props = defineProps<{
     helper: Readiness['helper'];
+    ai: AiChoice;
     maxKilobytes: number;
     maxMegabytes: string;
 }>();
 
-const form = useForm<{ cv: File | null; text: string }>({ cv: null, text: '' });
+const form = useForm<{ cv: File | null; text: string; ai: AiName }>({
+    cv: null,
+    text: '',
+    ai: props.ai.default,
+});
 const pasting = ref(false);
 
 // Every problem with a file can be solved by pasting the text.
@@ -46,10 +53,9 @@ function submit(): void {
     }
 
     // Pasted text wins: it is what the person did about a file that failed.
-    form.transform(({ cv, text }) => (text.trim() ? { text } : { cv })).post(
-        store().url,
-        { forceFormData: true, preserveScroll: true },
-    );
+    form.transform(({ cv, text, ai }) =>
+        text.trim() ? { text, ai } : { cv, ai },
+    ).post(store().url, { forceFormData: true, preserveScroll: true });
 }
 </script>
 
@@ -130,6 +136,8 @@ function submit(): void {
                 {{ t('career_import.text_help') }}
             </p>
         </div>
+
+        <AiSelect id="import-ai" v-model="form.ai" :ai="ai" />
 
         <div class="flex flex-wrap gap-2">
             <Button type="submit" :disabled="form.processing">

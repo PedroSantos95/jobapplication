@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Helper;
 
+use App\Enums\AiProvider;
 use App\Enums\HelperCapability;
 use App\Enums\HelperTaskState;
 use App\HelperTasks\HelperTaskQueue;
@@ -30,17 +31,22 @@ class TaskController extends Controller
             'versions' => ['present', 'array'],
             'versions.*' => ['array', 'list'],
             'versions.*.*' => ['integer'],
+            'ai' => ['sometimes', 'array'],
+            'ai.*' => ['string'],
         ]);
+        $helper = $this->helper($request);
 
         // A newer helper may know capabilities this app does not.
         $capabilities = array_values(array_filter(array_map(HelperCapability::tryFrom(...), $data['capabilities'])));
-        $task = $this->queue->claim($this->helper($request), $capabilities, $data['versions']);
+        $ais = isset($data['ai']) ? $helper->reportAi($data['ai']) : [AiProvider::Claude];
+        $task = $this->queue->claim($helper, $capabilities, $data['versions'], $ais);
 
         return response()->json(['task' => $task === null ? null : [
             'id' => $task->id,
             'type' => $task->type,
             'version' => $task->version,
             'capability' => $task->capability,
+            'ai_provider' => $task->ai_provider,
             'attempt' => $task->attempts,
             'input' => $task->input,
             ...$this->lease($task),

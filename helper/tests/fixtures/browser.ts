@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
-import type { AiProvider } from '../../src/ai/provider.ts';
 import { HelperApi } from '../../src/api.ts';
 import type { Task } from '../../src/api.ts';
 import { Browsers } from '../../src/browser/browser.ts';
@@ -13,13 +12,18 @@ import { LinkedInReports } from '../../src/linkedin/reports.ts';
 import { linkedInTasks } from '../../src/linkedin/tasks.ts';
 import type { LinkedInSite } from '../../src/linkedin/tasks.ts';
 import { Worker } from '../../src/worker.ts';
+import type { KnownAi } from '../../src/worker.ts';
 import { PASSWORD, startFakeLinkedIn, testBrowser } from './fake-linkedin.ts';
 import { fakeWebApp, timing, TOKEN } from './web-app.ts';
 
-const noAi: AiProvider = {
-    status: () => Promise.resolve('ready'),
-    signIn: () => Promise.resolve(),
-    run: () => Promise.reject(new Error('unused')),
+const noAi: KnownAi = {
+    status: 'ready',
+    provider: {
+        name: 'claude',
+        status: () => Promise.resolve('ready'),
+        signIn: () => Promise.resolve(),
+        run: () => Promise.reject(new Error('unused')),
+    },
 };
 
 export function task(type: string, more: Partial<Task> = {}): Task {
@@ -93,7 +97,7 @@ export async function setUpBrowser(context: TestContext) {
         const stop = new AbortController();
         const running = new Worker(
             new HelperApi({ server: app.address, token: TOKEN }, '0.1.0'),
-            noAi,
+            [noAi],
             stop.signal,
             (message) => log.push(message),
             timing,

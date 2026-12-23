@@ -7,6 +7,7 @@ use App\Actions\PrepareApplication;
 use App\Actions\SaveApplicationDraft;
 use App\Actions\SendApplicationEmail;
 use App\Actions\TrackApplication;
+use App\Enums\AiProvider;
 use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Exceptions\ApplicationNotReady;
@@ -18,6 +19,7 @@ use App\Models\ApplicationDraft;
 use App\Models\ApplicationEmail;
 use App\Models\ApplicationEvent;
 use App\Models\JobPosting;
+use App\Support\AiChoice;
 use App\Support\DraftChecks;
 use App\Support\EmailMessage;
 use App\Support\GmailApi;
@@ -53,7 +55,7 @@ class ApplicationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails): Response
+    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, AiChoice $ai): Response
     {
         Gate::authorize('view', $application);
 
@@ -66,6 +68,7 @@ class ApplicationController extends Controller
         $draft = $shown === null ? null : ApplicationDraft::query()->findOrFail($shown->id);
         $draft?->setRelation('application', $application);
         $approved = $approvals->approvedDraft($application);
+        $task = $application->helperTask;
 
         return Inertia::render('applications/Show', [
             'application' => [
@@ -87,7 +90,7 @@ class ApplicationController extends Controller
             ],
             'can_email' => GmailApi::isConfigured() && $application->state->isEditable(),
             'email' => $this->email($emails->latest($application)),
-            'task' => $application->helperTask?->only(['state', 'error_code']),
+            'task' => $task === null ? null : [...$task->only(['id', 'state', 'error_code']), ...$ai->forTask($task)],
             'versions' => $drafts->map(fn (ApplicationDraft $draft) => $draft->only(['version', 'language', 'edited_from', 'request', 'created_at'])),
             'draft' => $draft === null ? null : [
                 'version' => $draft->version,
@@ -96,6 +99,7 @@ class ApplicationController extends Controller
                 'checks' => DraftChecks::of($draft),
             ],
             'readiness' => $this->applications->readiness(),
+            'ai' => $ai->forPage(),
         ]);
     }
 
@@ -106,7 +110,7 @@ class ApplicationController extends Controller
         $language = $this->language($request);
 
         try {
-            return to_route('applications.show', $this->applications->handle($job, $language));
+            return to_route('applications.show', $this->applications->handle($job, $language, $this->ai($request)));
         } catch (ApplicationNotReady) {
             $this->toast('error', __('applications.not_ready'));
 
@@ -125,7 +129,7 @@ class ApplicationController extends Controller
         $wanted = Str::squish($data['request'] ?? '');
 
         try {
-            if (! $this->applications->again($application, $language, $wanted === '' ? null : $wanted)) {
+            if (! $this->applications->again($application, $language, $wanted === '' ? null : $wanted, $this->ai($request))) {
                 $this->toast('info', __('applications.already_asked'));
             }
         } catch (ApplicationNotReady) {
@@ -262,6 +266,19 @@ class ApplicationController extends Controller
         );
 
         return DraftLanguage::from($data['language']);
+    }
+
+    /**
+     * The AI for this request, or null for the default of the person.
+     */
+    private function ai(Request $request): ?AiProvider
+    {
+        $request->validate(
+            ['ai' => ['nullable', Rule::enum(AiProvider::class)]],
+            attributes: ['ai' => __('ai.field')],
+        );
+
+        return $request->enum('ai', AiProvider::class);
     }
 
     private function toast(string $type, string $message): void

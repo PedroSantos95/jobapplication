@@ -138,7 +138,9 @@ class ApplicationTest extends ApplicationTestCase
 
         $this->get(route('applications.show', $application))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('applications/Show')
-            ->where('task', ['state' => 'succeeded', 'error_code' => null])
+            ->where('task.state', 'succeeded')
+            ->where('task.error_code', null)
+            ->where('task.ai_provider', 'claude')
             ->has('versions', 1)
             ->where('draft.content.cv.contact.name', 'Ana Exemplo')
             ->where('draft.checks', ['numbers' => [], 'renamed' => [], 'unsourced' => [
@@ -229,7 +231,8 @@ class ApplicationTest extends ApplicationTestCase
         $this->assertDatabaseCount('application_drafts', 0);
         $this->assertSame(ApplicationState::Draft, $application->refresh()->state);
         $this->get(route('applications.show', $application))->assertInertia(fn (Assert $page) => $page
-            ->where('task', ['state' => 'failed', 'error_code' => 'invalid_result'])
+            ->where('task.state', 'failed')
+            ->where('task.error_code', 'invalid_result')
             ->where('draft', null));
     }
 

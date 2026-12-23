@@ -8,6 +8,7 @@ import {
 } from '@/actions/App/Http/Controllers/HelperTaskController';
 import EmptyPage from '@/components/EmptyPage.vue';
 import Heading from '@/components/Heading.vue';
+import TaskAiChange from '@/components/TaskAiChange.vue';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { formatMoment } from '@/lib/dates';
-import { isActive, taskError, taskName } from '@/lib/helperTasks';
+import { isActive, taskAi, taskError, taskName } from '@/lib/helperTasks';
 import type { HelperTask, HelperTaskState } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
 import { index } from '@/routes/helper-tasks';
@@ -59,6 +60,7 @@ watch(changing, (now) => (now ? poll.start() : poll.stop()), {
 
 function details(task: HelperTask): string {
     return [
+        taskAi(task),
         t('helper_tasks.created_at', { time: formatMoment(task.created_at) }),
         task.finished_at &&
             t('helper_tasks.finished_at', {
@@ -128,11 +130,14 @@ function askOrRetry(task: HelperTask): void {
                     }}</Badge>
                 </div>
                 <p v-if="task.error_code" class="mt-1 text-sm">
-                    {{ taskError(task.error_code) }}
+                    {{ taskError(task.error_code, task.ai_provider) }}
                 </p>
                 <p class="mt-1 text-sm text-muted-foreground">
                     {{ details(task) }}
                 </p>
+                <div class="text-sm">
+                    <TaskAiChange :task="task" />
+                </div>
                 <div
                     v-if="task.can_retry || task.can_cancel"
                     class="mt-3 flex flex-wrap gap-2"

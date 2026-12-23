@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\AiProvider;
 use App\Enums\HelperTaskState;
 use App\Exceptions\ApplicationNotReady;
 use App\HelperTasks\AssessFit;
@@ -35,10 +36,11 @@ class RequestFitAssessments
      * answer is left out.
      *
      * @param  Collection<int, JobPosting>  $jobs
+     * @param  AiProvider|null  $ai  Without one, the default of the person
      *
      * @throws ApplicationNotReady
      */
-    public function handle(Collection $jobs): int
+    public function handle(Collection $jobs, ?AiProvider $ai = null): int
     {
         ['missing' => $missing, 'helper' => $helper] = $this->applications->readiness();
 
@@ -48,7 +50,7 @@ class RequestFitAssessments
 
         $this->queue->releaseExpired();
 
-        return DB::transaction(function () use ($jobs): int {
+        return DB::transaction(function () use ($jobs, $ai): int {
             // One request at a time, so a double click asks once.
             $profile = CareerProfile::query()->lockForUpdate()->findOrFail(CareerProfile::current()->id);
             $waiting = FitAssessment::query()
@@ -59,7 +61,7 @@ class RequestFitAssessments
             $jobs = $jobs->except($waiting->all());
 
             foreach ($this->inTasks($jobs) as $some) {
-                $this->ask($some, $profile);
+                $this->ask($some, $profile, $ai);
             }
 
             return $jobs->count();
@@ -69,7 +71,7 @@ class RequestFitAssessments
     /**
      * @param  list<JobPosting>  $jobs
      */
-    private function ask(array $jobs, CareerProfile $profile): void
+    private function ask(array $jobs, CareerProfile $profile, ?AiProvider $ai): void
     {
         $version = $profile->version();
         $preferences = $profile->confirmedData()['preferences'];
@@ -91,7 +93,7 @@ class RequestFitAssessments
                 ...$assessment->job->only(['title', 'company', 'description']),
             ], $assessments),
             'profile' => $profile->dataForAi(),
-        ]);
+        ], $ai);
 
         foreach ($assessments as $assessment) {
             $assessment->update(['helper_task_id' => $task->id]);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AiProvider;
 use App\Enums\HelperCapability;
 use App\Enums\HelperTaskExecutor;
 use App\Enums\HelperTaskState;
@@ -27,7 +28,7 @@ use stdClass;
  * @property HelperTaskState $state
  * @property stdClass|null $input Empty once deleted.
  * @property stdClass|null $result
- * @property string|null $ai_provider What answered, such as `claude`.
+ * @property AiProvider|null $ai_provider The AI the person chose, and the only one that may answer. Empty when it needs none.
  * @property string|null $ai_model
  * @property string|null $error_code
  * @property int $attempts How many times it was handed out. The number names the current lease.
@@ -76,6 +77,7 @@ class HelperTask extends UserOwnedModel
     protected function casts(): array
     {
         return [
+            'ai_provider' => AiProvider::class,
             'capability' => HelperCapability::class,
             'executor' => HelperTaskExecutor::class,
             'state' => HelperTaskState::class,

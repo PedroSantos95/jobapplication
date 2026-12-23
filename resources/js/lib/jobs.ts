@@ -49,7 +49,7 @@ export type JobSummary = Place & {
 export type ListedJob = JobSummary & {
     fit: FitSummary | null;
     /** The newest request, while it has no answer. */
-    fit_task: Pick<HelperTask, 'state' | 'error_code'> | null;
+    fit_task: Pick<HelperTask, 'state' | 'error_code' | 'ai_provider'> | null;
 };
 
 export type Job = JobSummary &

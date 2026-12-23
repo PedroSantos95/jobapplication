@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\AiProvider;
 use App\Enums\DraftLanguage;
 use App\Enums\HelperTaskState;
 use App\Exceptions\ApplicationNotReady;
@@ -48,9 +49,11 @@ class PrepareApplication
      * The application for a job. The first time it is created and the AI is
      * asked to write it. After that it is returned as it is.
      *
+     * @param  AiProvider|null  $ai  The one to ask, or the default of the person
+     *
      * @throws ApplicationNotReady
      */
-    public function handle(JobPosting $job, DraftLanguage $language): Application
+    public function handle(JobPosting $job, DraftLanguage $language, ?AiProvider $ai = null): Application
     {
         $find = fn () => Application::query()->where('job_posting_id', $job->id)->first();
         $existing = $find();
@@ -62,7 +65,7 @@ class PrepareApplication
         $this->ensureReady();
 
         try {
-            return DB::transaction(function () use ($job, $language): Application {
+            return DB::transaction(function () use ($job, $language, $ai): Application {
                 $application = Application::create([
                     'job_posting_id' => $job->id,
                     'language' => $language,
@@ -72,7 +75,7 @@ class PrepareApplication
                     'job_description' => $job->description,
                 ]);
                 $this->status->created($application);
-                $this->ask($application, $language);
+                $this->ask($application, $language, ai: $ai);
 
                 return $application;
             });
@@ -88,16 +91,17 @@ class PrepareApplication
      * from the profile alone. Asking removes the approval.
      *
      * @param  string|null  $request  What to change, in the words of the person
+     * @param  AiProvider|null  $ai  The one to ask, or the default of the person
      *
      * @throws ApplicationNotReady
      * @throws ApplicationRefused
      */
-    public function again(Application $application, DraftLanguage $language, ?string $request = null): bool
+    public function again(Application $application, DraftLanguage $language, ?string $request = null, ?AiProvider $ai = null): bool
     {
         $this->ensureReady();
         $this->queue->releaseExpired();
 
-        return DB::transaction(function () use ($application, $language, $request): bool {
+        return DB::transaction(function () use ($application, $language, $request, $ai): bool {
             // One request at a time, so a double click asks once.
             $application = $application->lockForChange();
             $last = $application->helperTask;
@@ -111,21 +115,21 @@ class PrepareApplication
             }
 
             $this->approvals->remove($application);
-            $this->ask($application->refresh(), $language, $request);
+            $this->ask($application->refresh(), $language, $request, $ai);
 
             return true;
         });
     }
 
-    private function ask(Application $application, DraftLanguage $language, ?string $request = null): void
+    private function ask(Application $application, DraftLanguage $language, ?string $request = null, ?AiProvider $ai = null): void
     {
         $application->update([
             'language' => $language,
-            'helper_task_id' => $this->addTask($application, $language, $request)->id,
+            'helper_task_id' => $this->addTask($application, $language, $request, $ai)->id,
         ]);
     }
 
-    private function addTask(Application $application, DraftLanguage $language, ?string $request): HelperTask
+    private function addTask(Application $application, DraftLanguage $language, ?string $request, ?AiProvider $ai): HelperTask
     {
         $previous = $request === null ? null : $application->drafts()->first();
         $profile = CareerProfile::current();
@@ -145,7 +149,7 @@ class PrepareApplication
             // Copied into the documents by the app. The AI does not get it.
             'contact' => $profile->confirmedData()['contact'],
             'profile' => $profile->dataForAi($language),
-        ]);
+        ], $ai);
     }
 
     private function instructions(DraftLanguage $language, ?string $request): string

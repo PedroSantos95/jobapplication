@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { ClaudeCode } from '../../src/ai/claude.ts';
+import { Codex } from '../../src/ai/codex.ts';
+import type { AiName, AiProvider } from '../../src/ai/provider.ts';
 import type { Command } from '../../src/process.ts';
 
 export type Recorded = {
@@ -13,36 +16,54 @@ export type Recorded = {
     files: string[];
     input: string;
     env: string[];
+    /** Only Codex gets it in a file. */
+    schema?: string | null;
 };
 
-const script = fileURLToPath(new URL('fake-claude.ts', import.meta.url));
+export const aiNames: AiName[] = ['claude', 'codex'];
 
-/** A fake `claude`, and what it was given each time. */
-export function fakeClaude(
-    context: TestContext,
-    mode: string,
-): { command: Command; calls: () => Recorded[]; mode: (mode: string) => void } {
-    const folder = mkdtempSync(join(tmpdir(), 'fake-claude-'));
+export function makeAi(
+    name: AiName,
+    find: () => Command | null,
+    timeoutMs?: number,
+): AiProvider {
+    return new { claude: ClaudeCode, codex: Codex }[name](find, timeoutMs);
+}
+
+/**
+ * A fake `claude` or `codex`, and what it was given each time: `runs` has the
+ * prompts, and `calls` also the questions about the sign-in.
+ */
+export function fakeAi(context: TestContext, name: AiName, mode: string) {
+    const folder = mkdtempSync(join(tmpdir(), `fake-${name}-`));
     const record = join(folder, 'calls.jsonl');
+    const script = fileURLToPath(new URL(`fake-${name}.ts`, import.meta.url));
     const command = {
         file: process.execPath,
         args: [script, mode, record],
     };
     context.after(() => rmSync(folder, { recursive: true, force: true }));
 
+    const calls = (): Recorded[] => {
+        try {
+            return readFileSync(record, 'utf8')
+                .trim()
+                .split('\n')
+                .map((line) => JSON.parse(line) as Recorded);
+        } catch {
+            return [];
+        }
+    };
+
     return {
         command,
-        mode: (next) => (command.args[1] = next),
-        calls: () => {
-            try {
-                return readFileSync(record, 'utf8')
-                    .trim()
-                    .split('\n')
-                    .map((line) => JSON.parse(line) as Recorded);
-            } catch {
-                return [];
-            }
-        },
+        ai: (timeoutMs?: number) => makeAi(name, () => command, timeoutMs),
+        mode: (next: string) => (command.args[1] = next),
+        calls,
+        runs: () =>
+            calls().filter(
+                ({ args }) => args[0] !== 'auth' && args[0] !== 'login',
+            ),
     };
 }
 

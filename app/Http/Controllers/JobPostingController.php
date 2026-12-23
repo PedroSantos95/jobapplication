@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Actions\PrepareApplication;
 use App\Actions\RequestFitAssessments;
 use App\Actions\SaveJobPosting;
-use App\Enums\HelperTaskState;
 use App\Enums\JobSource;
 use App\Exceptions\UnreadableJobPage;
 use App\HelperTasks\HelperTaskQueue;
@@ -14,6 +13,7 @@ use App\Models\CareerProfile;
 use App\Models\JobArchive;
 use App\Models\JobPosting;
 use App\Support\AdvertLanguage;
+use App\Support\AiChoice;
 use App\Support\JobLink;
 use App\Support\JobPageReader;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -27,7 +27,7 @@ use Inertia\Response;
 
 class JobPostingController extends Controller
 {
-    public function index(Request $request, PrepareApplication $applications, HelperTaskQueue $queue): Response
+    public function index(Request $request, PrepareApplication $applications, HelperTaskQueue $queue, AiChoice $ai): Response
     {
         Gate::authorize('viewAny', JobPosting::class);
 
@@ -41,7 +41,7 @@ class JobPostingController extends Controller
             ->with([
                 'fit' => fn (Relation $query) => $query->select(self::columns(['score', 'recommendation', 'profile_version', 'advert_hash'])),
                 'fitRequest' => fn (Relation $query) => $query->select(self::columns(['assessed_at', 'helper_task_id'])),
-                'fitRequest.helperTask:id,user_id,state,error_code',
+                'fitRequest.helperTask:id,user_id,state,error_code,ai_provider',
             ])
             ->has('archive', $archived ? '>=' : '<')
             ->latest()
@@ -70,10 +70,11 @@ class JobPostingController extends Controller
                 ]),
             'maxAssessed' => RequestFitAssessments::MAX_JOBS,
             'readiness' => $applications->readiness(),
+            'ai' => $ai->forPage(),
         ]);
     }
 
-    public function show(JobPosting $job, PrepareApplication $applications, HelperTaskQueue $queue): Response
+    public function show(JobPosting $job, PrepareApplication $applications, HelperTaskQueue $queue, AiChoice $ai): Response
     {
         Gate::authorize('view', $job);
         $queue->releaseExpired();
@@ -95,8 +96,9 @@ class JobPostingController extends Controller
                 ...$job->fit->result ?? [],
                 'outdated' => $job->fit->isOutdated(CareerProfile::current()->version(), $job),
             ],
-            'fitTask' => self::fitTask($job),
+            'fitTask' => self::fitTask($job, $ai),
             'readiness' => $applications->readiness(),
+            'ai' => $ai->forPage(),
             'advertLanguage' => AdvertLanguage::of($job),
         ]);
     }
@@ -165,16 +167,20 @@ class JobPostingController extends Controller
     }
 
     /**
-     * The state of the newest request about the fit, while it has no answer.
+     * The newest request about the fit, while it has no answer. A page that
+     * offers the other AI also says how the AIs are.
      *
-     * @return array{state: HelperTaskState, error_code: string|null}|null
+     * @return array<string, mixed>|null
      */
-    private static function fitTask(JobPosting $job): ?array
+    private static function fitTask(JobPosting $job, ?AiChoice $ai = null): ?array
     {
         $request = $job->fitRequest;
         $task = $request?->assessed_at === null ? $request?->helperTask : null;
 
-        return $task === null ? null : ['state' => $task->state, 'error_code' => $task->error_code];
+        return $task === null ? null : [
+            ...$task->only(['id', 'state', 'error_code', 'ai_provider']),
+            ...$ai?->forTask($task) ?? [],
+        ];
     }
 
     /**

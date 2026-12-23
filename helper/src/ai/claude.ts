@@ -1,9 +1,16 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { runProgram } from '../process.ts';
 import type { Command, Outcome } from '../process.ts';
+import {
+    environmentWithout,
+    inEmptyFolder,
+    parseJson,
+    pathFolders,
+    RUN_TIMEOUT_MS,
+    STATUS_TIMEOUT_MS,
+} from './programs.ts';
 import { AiError } from './provider.ts';
 import type { AiAnswer, AiProvider, AiStatus } from './provider.ts';
 import { buildPrompt, SYSTEM_PROMPT } from './prompt.ts';
@@ -31,9 +38,6 @@ const RUN_ARGS = [
     SYSTEM_PROMPT,
 ];
 
-const RUN_TIMEOUT_MS = 5 * 60_000;
-const STATUS_TIMEOUT_MS = 30_000;
-
 /** The parts of the JSON that `claude -p` prints which are used here. */
 type Envelope = {
     is_error?: boolean;
@@ -48,6 +52,7 @@ type Envelope = {
 
 /** The unmodified Claude Code on this computer, with the person's own plan. */
 export class ClaudeCode implements AiProvider {
+    readonly name = 'claude';
     private readonly find: () => Command | null;
     private readonly timeoutMs: number;
 
@@ -207,36 +212,6 @@ function classifyError(
     return 'ai_error';
 }
 
-function parseJson<T extends object>(text: string): T | null {
-    try {
-        const value: unknown = JSON.parse(text);
-
-        return typeof value === 'object' &&
-            value !== null &&
-            !Array.isArray(value)
-            ? (value as T)
-            : null;
-    } catch {
-        return null;
-    }
-}
-
-async function inEmptyFolder<T>(work: (path: string) => Promise<T>) {
-    const path = await mkdtemp(join(tmpdir(), 'candidaturas-helper-'));
-
-    try {
-        return await work(path);
-    } finally {
-        // Windows may hold the folder for a moment after the program ends.
-        await rm(path, {
-            recursive: true,
-            force: true,
-            maxRetries: 10,
-            retryDelay: 100,
-        }).catch(() => undefined);
-    }
-}
-
 /**
  * The environment without anything that changes Claude Code or replaces the
  * person's own sign-in, such as an API key that would be billed apart.
@@ -244,14 +219,10 @@ async function inEmptyFolder<T>(work: (path: string) => Promise<T>) {
 export function claudeEnvironment(
     env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-    const kept = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH'];
-
-    return Object.fromEntries(
-        Object.entries(env).filter(
-            ([name]) =>
-                kept.includes(name.toUpperCase()) ||
-                !/^(ANTHROPIC|CLAUDE)/i.test(name),
-        ),
+    return environmentWithout(
+        /^(ANTHROPIC|CLAUDE)/i,
+        ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_GIT_BASH_PATH'],
+        env,
     );
 }
 
@@ -265,11 +236,7 @@ export function findClaude(
     windows = process.platform === 'win32',
 ): Command | null {
     const name = windows ? 'claude.exe' : 'claude';
-    const path = env['PATH'] ?? env['Path'] ?? '';
-    const folders = path
-        .split(delimiter)
-        // Never the current folder, where anyone could have put a program.
-        .filter((folder) => isAbsolute(folder));
+    const folders = pathFolders(env);
     const file = [
         ...folders.map((folder) => join(folder, name)),
         join(home, '.local', 'bin', name),

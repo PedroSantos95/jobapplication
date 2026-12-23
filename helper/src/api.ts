@@ -1,3 +1,4 @@
+import type { AiName, AiStatus } from './ai/provider.ts';
 import type { Link } from './link.ts';
 import type { LinkedInEvent } from './linkedin/pages.ts';
 
@@ -12,6 +13,9 @@ export type Task = {
 
     /** Missing counts as off. */
     linkedin_enabled?: boolean;
+
+    /** The AI the person chose. An older web app does not say. */
+    ai_provider?: AiName | null;
 };
 
 /** For how long the task is held from now on, and what may be done with it. */
@@ -23,6 +27,9 @@ export type TaskAnswer = {
     provider: string | null;
     model: string | null;
 };
+
+/** How each AI is right now. `paused` is ready, but not used for a while. */
+export type AiReport = Record<AiName, AiStatus | 'paused'>;
 
 export type StopState = 'queued' | 'failed' | 'waiting_for_user';
 
@@ -82,11 +89,12 @@ export class HelperApi {
     async next(
         capabilities: string[],
         versions: Record<string, number[]>,
+        ai: Partial<AiReport>,
         signal?: AbortSignal,
     ): Promise<Task | null> {
         const answer = await this.send(
             'tasks/next',
-            { capabilities, versions },
+            { capabilities, versions, ai },
             signal,
         );
 

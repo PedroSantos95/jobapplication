@@ -25,9 +25,30 @@ export type AiAnswer = {
     /** Fits the schema that was asked for. */
     result: unknown;
 
-    /** Which AI answered, such as `claude`. */
-    provider: string;
+    /** Which AI answered. */
+    provider: AiName;
     model: string | null;
+};
+
+export type AiName = 'claude' | 'codex';
+
+/** For the texts. The name of the program, and of the plan it uses. */
+export const aiPrograms: Record<
+    AiName,
+    { ai: string; plan: string; command: string; install: string }
+> = {
+    claude: {
+        ai: 'Claude Code',
+        plan: 'Claude',
+        command: 'claude auth login',
+        install: 'https://code.claude.com/docs/en/setup',
+    },
+    codex: {
+        ai: 'Codex',
+        plan: 'ChatGPT',
+        command: 'codex login',
+        install: 'https://developers.openai.com/codex',
+    },
 };
 
 /**
@@ -35,6 +56,9 @@ export type AiAnswer = {
  * as it is and never sees its credentials.
  */
 export interface AiProvider {
+    /** As the web app calls it. */
+    readonly name: AiName;
+
     status(): Promise<AiStatus>;
 
     /** Start the program's own sign-in, in this terminal. */

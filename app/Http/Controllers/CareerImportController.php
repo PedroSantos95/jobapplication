@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\DecideCareerProposal;
 use App\Actions\StartCareerImport;
+use App\Enums\AiProvider;
 use App\Enums\CareerFactKind;
 use App\Exceptions\UnreadableCv;
 use App\HelperTasks\HelperTaskQueue;
@@ -13,6 +14,7 @@ use App\Models\CareerImport;
 use App\Models\CareerProfile;
 use App\Models\CareerProposal;
 use App\Models\Helper;
+use App\Support\AiChoice;
 use App\Support\ProposalReview;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +35,7 @@ class CareerImportController extends Controller
 {
     public function __construct(private HelperTaskQueue $queue) {}
 
-    public function show(): Response
+    public function show(AiChoice $ai): Response
     {
         Gate::authorize('viewAny', CareerImport::class);
 
@@ -51,7 +53,8 @@ class CareerImportController extends Controller
                 'read' => $import->read_at !== null,
                 'created_at' => $import->created_at,
                 'task' => $task === null ? null : [
-                    ...$task->only(['state', 'error_code']),
+                    ...$task->only(['id', 'state', 'error_code']),
+                    ...$ai->forTask($task),
                     'can_retry' => $task->canRetry(),
                 ],
             ],
@@ -68,6 +71,7 @@ class CareerImportController extends Controller
             }),
             'facts' => $facts->map(fn (CareerFact $fact) => $fact->forPage()),
             'helper' => Helper::availability(),
+            'ai' => $ai->forPage(),
             'maxKilobytes' => CareerImportRequest::maxKilobytes(),
             'maxMegabytes' => CareerImportRequest::maxMegabytes(),
         ]);
@@ -84,11 +88,12 @@ class CareerImportController extends Controller
         }
 
         $file = $request->file('cv');
+        $ai = $request->enum('ai', AiProvider::class);
 
         try {
             $file instanceof UploadedFile
-                ? $start->fromFile($file)
-                : $start->fromText((string) $request->validated('text'));
+                ? $start->fromFile($file, $ai)
+                : $start->fromText((string) $request->validated('text'), $ai);
         } catch (UnreadableCv $exception) {
             throw ValidationException::withMessages(['cv' => __("career_import.unreadable.{$exception->reason}", [
                 'pages' => (int) config('career_import.max_pages'),

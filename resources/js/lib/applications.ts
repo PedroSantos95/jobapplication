@@ -213,7 +213,7 @@ export function paragraphText(paragraph: SourcedText[]): string {
  * going or went well.
  */
 export function stoppedReason(
-    task: Pick<HelperTask, 'state' | 'error_code'> | null,
+    task: Pick<HelperTask, 'state' | 'error_code' | 'ai_provider'> | null,
 ): string | null {
     if (
         task === null ||
@@ -224,7 +224,7 @@ export function stoppedReason(
 
     return task.error_code === null
         ? t('applications.task_cancelled')
-        : taskError(task.error_code);
+        : taskError(task.error_code, task.ai_provider);
 }
 
 /** The sections with text to change, as `DraftEdits` accepts them. */

@@ -18,6 +18,7 @@ import FitReport from '@/components/fit/FitReport.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import type { AiChoice, TaskAi } from '@/lib/ai';
 import type { DraftLanguage, Readiness } from '@/lib/applications';
 import { dayOf, formatDay } from '@/lib/dates';
 import type { JobFit } from '@/lib/fit';
@@ -32,8 +33,9 @@ const props = defineProps<{
     job: Job;
     applicationId: number | null;
     fit: JobFit | null;
-    fitTask: Pick<HelperTask, 'state' | 'error_code'> | null;
+    fitTask: (Pick<HelperTask, 'id' | 'state' | 'error_code'> & TaskAi) | null;
     readiness: Readiness;
+    ai: AiChoice;
     advertLanguage: DraftLanguage;
 }>();
 
@@ -162,6 +164,7 @@ function toggleArchived(): void {
             :url="store(job.id).url"
             :language="advertLanguage"
             :readiness="readiness"
+            :ai="ai"
         />
 
         <FitReport
@@ -169,6 +172,7 @@ function toggleArchived(): void {
             :fit="fit"
             :task="fitTask"
             :readiness="readiness"
+            :ai="ai"
         />
 
         <section class="mt-8 border-t pt-6" aria-labelledby="job-details">

@@ -23,8 +23,9 @@
 - Open a link that came from a person or a page only with `PublicPageFetcher`. The server never opens LinkedIn.
 - Create and change helper tasks only through `HelperTaskQueue`. Check inputs and results against the schemas in `contracts/`, and update `contracts/README.md` with any change to the API or the states. A changed schema is a new version.
 - Task inputs and results are personal data. Never log them, put them in an exception message or show them on the task page. A task that may have submitted something is never retried without the person's confirmation.
-- The helper runs only the unmodified AI program the person installed, through `AiProvider`: no tools, an empty folder, the prompt through standard input. It never reads its credentials. Text from outside goes in the `data` of a prompt, never in `instructions`. Never log what the AI prints.
-- Tests never start the real `claude`. Use `helper/tests/fixtures/fake-claude.ts`.
+- The helper runs only the unmodified AI program the person installed, through `AiProvider`: no tools, an empty folder, the prompt through standard input. It never reads its credentials. Never give Codex `forced_login_method` or `cli_auth_credentials_store`: they can end or move the person's sign-in. Text from outside goes in the `data` of a prompt, never in `instructions`. Never log what the AI prints.
+- Only the person changes the AI of a task, through `HelperTaskQueue::changeAi()`. Never fall back to another one. Every AI task works with Claude and Codex: a new provider joins `helper/tests/providers.test.ts`, and a new result schema follows the rules in `contracts/README.md`.
+- Tests never start the real `claude` or `codex`. Use `helper/tests/fixtures/fake-claude.ts` and `fake-codex.ts`.
 - Use English identifiers and pt-PT interface copy through `lang/pt_PT.json`, with `__()` in PHP and `t()` in Vue. The helper has its own in `helper/lang/pt_PT.json`. The product name comes from `config/app.php`; do not write it in copy or components.
 - Use Vue, TypeScript, Inertia and the existing UI components. Regenerate Wayfinder routes through the build.
 - Store times in UTC and show them in Europe/Lisbon through `lib/dates`.

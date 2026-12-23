@@ -6,6 +6,8 @@ How the web app and the desktop helper work together. Both read the JSON Schemas
 
 `helper-tasks/<type>/v<version>/input.json` and `result.json`, in JSON Schema 2020-12. A type that sends its work piece by piece also has `part.json`. A change that an older helper or a waiting task would not fit is a new version in a new folder. Keep the old folder while tasks of that version may exist. An accepted input or result is always a JSON object.
 
+The results of AI tasks also have to fit what OpenAI accepts for structured answers: every property is in `required`, with `null` as a possible type for what may be missing, every object has `additionalProperties: false`, and a `$ref` stands alone. A test of the helper checks each of them.
+
 - `ai_check` asks a harmless question, to show that the helper and the person's AI work.
 - `assess_fit` compares the profile with what one to five jobs ask for. The AI gets `instructions` as they are, and `jobs` and `profile` marked as data. It answers for every job, by `id`, and gives no score: the web app works it out. Each requirement has a `quote`, which the web app looks for in the advert. The web app refuses a result that names a fact outside `profile`, or that is not about exactly the jobs given.
 - `read_cv` finds the facts stated in a CV. The AI gets `instructions` as they are, and `cv` marked as data. Each fact has a `quote`, which the web app looks for in the CV. A month may be only a year, and what the CV does not say is `null`.
@@ -31,7 +33,7 @@ Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept:
 
 | Path                    | Body                                     | Answer                                                               |
 | ----------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
-| `tasks/next`            | `capabilities`, `versions`               | `task`, or `null` when there is nothing to do                        |
+| `tasks/next`            | `capabilities`, `versions`, `ai`         | `task`, or `null` when there is nothing to do                        |
 | `tasks/{id}/renew`      | `attempt`                                | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
 | `tasks/{id}/submission` | `attempt`                                | The same. Ask right before submitting anything, and only then submit |
 | `tasks/{id}/part`       | `attempt`, `part`                        | `state`, `error_code`                                                |
@@ -40,9 +42,11 @@ Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept:
 | `linkedin/report`       | `event`                                  | `paused`                                                             |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
-- A task has `id`, `type`, `version`, `capability`, `attempt`, `input`, `lease_seconds`, `lease_expires_at` and `linkedin_enabled`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
+- `ai` says how each AI on the computer is, such as `{"claude": "ready", "codex": "signed_out"}`. `ready` can work now, `paused` is signed in but left alone for a while, such as after a limit, `signed_out` has no sign-in with the person's plan, and `missing` is not installed. Send `ai` in `capabilities` while at least one is `ready`. The helper only receives tasks for an AI that is `ready`. Without this field it only receives tasks for `claude`, as before there was a choice.
+- A task has `id`, `type`, `version`, `capability`, `ai_provider`, `attempt`, `input`, `lease_seconds`, `lease_expires_at` and `linkedin_enabled`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
+- `ai_provider` is the AI the person chose for the task, `claude` or `codex`, and `null` for a task without AI. Never use another one instead, whatever goes wrong: stop the task with the code of the problem, and the person decides. The web app refuses a result that names another `provider`.
 - `linkedin_enabled` says whether anything may be done on LinkedIn right now. When it is `false` or missing, open nothing there. The web app also answers 409 to `renew`, `submission`, `part` and `result` of a LinkedIn task once it is off, except the result of one that got a yes to `submission`.
-- With a result of an AI task, `provider` and `model` say what answered, such as `claude` and the name of the model. Both may be missing or `null`.
+- With a result of an AI task, `provider` and `model` say what answered, such as `codex` and the name of the model. Both may be missing or `null`.
 - `part` is a piece of the work that stays whatever becomes of the task, for types with a `part.json`. Send it before going on, and send the same one again when there is no answer. After a 409 or 422, stop.
 - `stop` gives the task up. `state` is `queued` to let it run again, `failed`, or `waiting_for_user` when the person has to do something first. `error_code` is a code such as `signed_out`, in lower case with underscores. Never send a message, which could quote personal data. The answer has the state the task really got.
 
@@ -117,3 +121,4 @@ Never send anything else about the account, such as an address, a name or text f
 | `failed`           | `queued`           | The person retries                                                                                             |
 
 `succeeded` and `cancelled` are final. After a yes to `submission`, a task never returns to the queue unless the person says so.
+The person can give a `queued`, `waiting_for_user` or `failed` task to another AI. The last two return to the queue with it.

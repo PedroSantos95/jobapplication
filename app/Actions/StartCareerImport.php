@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\AiProvider;
 use App\Exceptions\UnreadableCv;
 use App\HelperTasks\HelperTaskQueue;
 use App\HelperTasks\ReadCv;
@@ -27,9 +28,11 @@ class StartCareerImport
     /**
      * A file that cannot be read is not kept.
      *
+     * @param  AiProvider|null  $ai  The one to ask, or the default of the person
+     *
      * @throws UnreadableCv
      */
-    public function fromFile(UploadedFile $upload): CareerImport
+    public function fromFile(UploadedFile $upload, ?AiProvider $ai = null): CareerImport
     {
         $file = CvFile::open($upload->getPathname());
         $text = $file->text();
@@ -41,7 +44,7 @@ class StartCareerImport
         }
 
         try {
-            return $this->start($text, [
+            return $this->start($text, $ai, [
                 'file_path' => $path,
                 'file_name' => Str::limit(CvReader::clean($upload->getClientOriginalName()), 200, '') ?: "cv.{$file->type}",
             ]);
@@ -52,17 +55,17 @@ class StartCareerImport
         }
     }
 
-    public function fromText(string $text): CareerImport
+    public function fromText(string $text, ?AiProvider $ai = null): CareerImport
     {
-        return $this->start(CvReader::clean($text));
+        return $this->start(CvReader::clean($text), $ai);
     }
 
     /**
      * @param  array<string, string>  $file
      */
-    private function start(string $text, array $file = []): CareerImport
+    private function start(string $text, ?AiProvider $ai, array $file = []): CareerImport
     {
-        return DB::transaction(function () use ($text, $file): CareerImport {
+        return DB::transaction(function () use ($text, $ai, $file): CareerImport {
             $import = CareerImport::create($file);
             $version = ReadCv::PROMPT_VERSION;
             $task = $this->queue->add(ReadCv::NAME, [
@@ -70,7 +73,7 @@ class StartCareerImport
                 'prompt_version' => $version,
                 'instructions' => trim(File::get(resource_path('prompts/'.ReadCv::NAME."/v{$version}.md"))),
                 'cv' => $text,
-            ]);
+            ], $ai);
             $import->update(['helper_task_id' => $task->id]);
 
             return $import;

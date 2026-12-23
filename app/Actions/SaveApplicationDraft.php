@@ -64,7 +64,7 @@ class SaveApplicationDraft
             'content' => $this->compose($result, $facts, $language),
             'facts' => $facts->all(),
             'prompt_version' => $input['prompt_version'],
-            'provider' => $task->ai_provider,
+            'provider' => $task->ai_provider?->value,
             'model' => $task->ai_model,
             'request' => $input['request'] ?? null,
         ], ApplicationEventSource::Helper);

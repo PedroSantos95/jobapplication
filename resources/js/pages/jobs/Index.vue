@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import type { AiChoice } from '@/lib/ai';
 import { stoppedReason } from '@/lib/applications';
 import type { Readiness } from '@/lib/applications';
 import { dayOf, formatDay } from '@/lib/dates';
@@ -31,6 +32,7 @@ const props = defineProps<{
     /** How many jobs can be assessed at once. */
     maxAssessed: number;
     readiness: Readiness;
+    ai: AiChoice;
 }>();
 
 defineOptions({
@@ -96,6 +98,7 @@ function summary(job: ListedJob): string {
         v-model:open="assessing"
         :jobs="selected"
         :readiness="readiness"
+        :ai="ai"
         @asked="selected = []"
     />
 

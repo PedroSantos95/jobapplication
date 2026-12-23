@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\GmailAccess;
+use App\Enums\AiProvider;
 use App\Support\CurrentUser;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -24,6 +25,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $password
  * @property string|null $google_id
  * @property bool $is_admin Set only by the `admin:grant` command.
+ * @property AiProvider|null $ai_provider The AI for new requests. Read it with `CurrentUser::ai()`.
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -67,6 +69,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected function casts(): array
     {
         return [
+            'ai_provider' => AiProvider::class,
             'email_verified_at' => 'datetime',
             'is_admin' => 'boolean',
             'password' => 'hashed',

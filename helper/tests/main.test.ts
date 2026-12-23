@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
-import { ClaudeCode } from '../src/ai/claude.ts';
+import type { AiProvider, AiStatus } from '../src/ai/provider.ts';
 import { InvalidCodeError, linkComputer } from '../src/api.ts';
 import type { Link, LinkStore } from '../src/link.ts';
 import { link, start } from '../src/main.ts';
-import { fakeClaude } from './fixtures/helpers.ts';
+import { fakeAi, makeAi } from './fixtures/helpers.ts';
 import { fakeWebApp, timing, TOKEN } from './fixtures/web-app.ts';
 
 class MemoryStore implements LinkStore {
@@ -77,12 +77,12 @@ await test('a removed helper stops at its next request and forgets the link', as
     const store = new MemoryStore();
     store.link = { server: app.address, token: TOKEN };
     app.answers['next'] = () => ({ status: 401 });
-    const claude = fakeClaude(context, 'good');
+    const claude = fakeAi(context, 'claude', 'good');
 
     assert.equal(
         await start(
             store,
-            new ClaudeCode(() => claude.command),
+            [claude.ai()],
             new AbortController().signal,
             null,
             timing,
@@ -93,52 +93,95 @@ await test('a removed helper stops at its next request and forgets the link', as
     assert.equal(store.link, null);
 });
 
-await test('it does not start without a link or without Claude', async (context) => {
+await test('it does not start without a link or without any AI', async (context) => {
     const lines = silence(context);
     const app = await fakeWebApp(context);
     const store = new MemoryStore();
     const never = new AbortController().signal;
-    const claude = fakeClaude(context, 'signed-out');
-    const ai = new ClaudeCode(() => claude.command);
+    const claude = fakeAi(context, 'claude', 'signed-out');
+    const codex = fakeAi(context, 'codex', 'signed-out');
+    const none = [makeAi('claude', () => null), makeAi('codex', () => null)];
+    const signedOut = [claude.ai(), codex.ai()];
 
-    assert.equal(await start(store, ai, never, null), 1);
+    assert.equal(await start(store, signedOut, never, null), 1);
     store.link = { server: app.address, token: TOKEN };
+    assert.equal(await start(store, none, never, null), 1);
     assert.equal(
-        await start(store, new ClaudeCode(() => null), never, null),
-        1,
-    );
-    assert.equal(
-        await start(store, ai, never, () => Promise.resolve(false)),
+        await start(store, signedOut, never, () => Promise.resolve(false)),
         1,
     );
     assert.equal(app.requests.length, 0);
-    assert.equal(new Set(lines).size, 4);
-    assert.ok(claude.calls().every(({ args }) => args[1] === 'status'));
+    // No link, no AI, and each AI missing or signed out.
+    assert.equal(new Set(lines).size, 6);
+    assert.doesNotMatch(lines.join('\n'), /(^|\s):[a-z]/);
+
+    for (const { calls } of [claude, codex]) {
+        assert.ok(calls().length > 0);
+        assert.ok(calls().every(({ args }) => args[1] === 'status'));
+    }
 });
 
-await test('it can start the sign-in of Claude Code itself', async (context) => {
+for (const ready of ['claude', 'codex'] as const) {
+    await test(`${ready} alone is enough to start`, async (context) => {
+        silence(context);
+        const app = await fakeWebApp(context);
+        app.answers['next'] = () => ({ status: 401 });
+        const store = new MemoryStore();
+        store.link = { server: app.address, token: TOKEN };
+        const mode = (name: string) => (name === ready ? 'good' : 'signed-out');
+
+        await start(
+            store,
+            [
+                fakeAi(context, 'claude', mode('claude')).ai(),
+                fakeAi(context, 'codex', mode('codex')).ai(),
+            ],
+            new AbortController().signal,
+            () => assert.fail('It asked to sign in.'),
+        );
+
+        assert.deepEqual(app.requests[0]!.body['ai'], {
+            claude: 'signed_out',
+            codex: 'signed_out',
+            [ready]: 'ready',
+        });
+    });
+}
+
+await test('it can start the sign-in of the program itself', async (context) => {
     silence(context);
     const app = await fakeWebApp(context);
     app.answers['next'] = () => ({ status: 401 });
     const store = new MemoryStore();
     store.link = { server: app.address, token: TOKEN };
-    let signedIn = false;
+    const signedIn: string[] = [];
+    const ai = (name: AiProvider['name']): AiProvider => ({
+        name,
+        status: () =>
+            Promise.resolve<AiStatus>(
+                signedIn.includes(name) ? 'ready' : 'signed_out',
+            ),
+        signIn: () => {
+            signedIn.push(name);
+
+            return Promise.resolve();
+        },
+        run: () => Promise.reject(new Error('unused')),
+    });
+    const questions: string[] = [];
 
     await start(
         store,
-        {
-            status: () => Promise.resolve(signedIn ? 'ready' : 'signed_out'),
-            signIn: () => {
-                signedIn = true;
-
-                return Promise.resolve();
-            },
-            run: () => Promise.reject(new Error('unused')),
-        },
+        [ai('claude'), ai('codex')],
         new AbortController().signal,
-        () => Promise.resolve(true),
+        (question) => {
+            questions.push(question);
+
+            return Promise.resolve(question.includes('Codex'));
+        },
     );
 
-    assert.equal(signedIn, true);
+    assert.deepEqual(signedIn, ['codex']);
+    assert.equal(questions.length, 2);
     assert.equal(app.requests.length, 1);
 });

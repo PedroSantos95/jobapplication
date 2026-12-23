@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\AiProvider;
 use App\Models\User;
 use Closure;
 use Illuminate\Container\Attributes\Scoped;
@@ -25,6 +26,14 @@ class CurrentUser
     public function id(): ?int
     {
         return $this->get()?->id;
+    }
+
+    /**
+     * The AI for new requests, until the person says otherwise for one.
+     */
+    public function ai(): AiProvider
+    {
+        return $this->get()->ai_provider ?? AiProvider::Claude;
     }
 
     /**

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\AiProvider;
+use App\Enums\AiStatus;
 use App\Models\Scopes\OwnerScope;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,6 +19,7 @@ use Illuminate\Support\Str;
  * @property string $token_hash
  * @property string|null $version The last one it reported.
  * @property CarbonImmutable|null $last_seen_at
+ * @property array<string, string>|null $ai_status An AiStatus for each AiProvider it reported. Empty for an older helper.
  */
 #[Fillable(['name', 'version'])]
 #[Hidden(['token_hash'])]
@@ -63,6 +66,14 @@ class Helper extends UserOwnedModel
     }
 
     /**
+     * Whether it made a request recently enough to count as running.
+     */
+    public function isWorking(): bool
+    {
+        return $this->last_seen_at?->gte(now()->subMinutes(self::AWAY_AFTER_MINUTES)) === true;
+    }
+
+    /**
      * The token says who the person is, so this one lookup runs before there
      * is a current user. Everything after it uses the normal scope.
      */
@@ -93,11 +104,30 @@ class Helper extends UserOwnedModel
     }
 
     /**
+     * Note how the AI programs on this computer are. What this app does not
+     * know, from a newer helper, is left out.
+     *
+     * @param  array<array-key, string>  $reported
+     * @return list<AiProvider> The ones that can work right now
+     */
+    public function reportAi(array $reported): array
+    {
+        $this->ai_status = array_filter(
+            $reported,
+            fn (string $status, int|string $ai) => AiProvider::tryFrom((string) $ai) !== null && AiStatus::tryFrom($status) !== null,
+            ARRAY_FILTER_USE_BOTH,
+        );
+        $this->save();
+
+        return array_map(AiProvider::from(...), array_keys($this->ai_status, AiStatus::Ready->value, true));
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
-        return ['last_seen_at' => 'datetime'];
+        return ['ai_status' => 'array', 'last_seen_at' => 'datetime'];
     }
 
     private static function hash(string $token): string

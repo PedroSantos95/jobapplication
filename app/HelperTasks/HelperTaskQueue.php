@@ -2,6 +2,7 @@
 
 namespace App\HelperTasks;
 
+use App\Enums\AiProvider;
 use App\Enums\HelperCapability;
 use App\Enums\HelperTaskExecutor;
 use App\Enums\HelperTaskState;
@@ -9,6 +10,7 @@ use App\Exceptions\HelperTaskNotAllowed;
 use App\Exceptions\InvalidHelperTaskResult;
 use App\Models\Helper;
 use App\Models\HelperTask;
+use App\Support\CurrentUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -31,14 +33,15 @@ class HelperTaskQueue
     /** The columns that say who holds a task and what may be done with it. */
     private const array GUARDED = ['state', 'attempts', 'lease_expires_at', 'submission_started_at'];
 
-    public function __construct(private HelperTaskTypes $types) {}
+    public function __construct(private HelperTaskTypes $types, private CurrentUser $currentUser) {}
 
     /**
      * @param  array<string, mixed>  $input  Must fit the input schema of the type
+     * @param  AiProvider|null  $ai  The AI for this task. Without one, the default of the person
      *
      * @throws HelperTaskNotAllowed
      */
-    public function add(string $type, array $input): HelperTask
+    public function add(string $type, array $input, ?AiProvider $ai = null): HelperTask
     {
         $definition = $this->types->get($type);
         $this->ensureAllowed($definition);
@@ -56,6 +59,7 @@ class HelperTaskQueue
             'type' => $type,
             'version' => $definition->version(),
             'capability' => $definition->capability(),
+            'ai_provider' => $definition->capability() === HelperCapability::Ai ? $ai ?? $this->currentUser->ai() : null,
             'executor' => HelperTaskExecutor::Helper,
             'state' => HelperTaskState::Queued,
             'input' => $data,
@@ -71,8 +75,9 @@ class HelperTaskQueue
      *
      * @param  list<HelperCapability>  $capabilities  What the helper can use right now
      * @param  array<string, list<int>>  $versions  The versions it knows of each task type
+     * @param  list<AiProvider>  $ais  The AIs it can use right now. Older helpers only knew Claude
      */
-    public function claim(Helper $helper, array $capabilities, array $versions): ?HelperTask
+    public function claim(Helper $helper, array $capabilities, array $versions, array $ais = [AiProvider::Claude]): ?HelperTask
     {
         $this->releaseExpired();
         $this->cancelNotAllowed();
@@ -89,6 +94,7 @@ class HelperTaskQueue
             $task = HelperTask::query()
                 ->where('state', HelperTaskState::Queued)
                 ->where('executor', HelperTaskExecutor::Helper)
+                ->where(fn (Builder $query) => $query->whereNull('ai_provider')->orWhereIn('ai_provider', $ais))
                 ->where(function (Builder $query) use ($types, $versions): void {
                     foreach ($types as $name => $type) {
                         $query->orWhere(fn (Builder $query) => $query
@@ -213,8 +219,11 @@ class HelperTaskQueue
         }
 
         $type = $this->types->get($task->type);
+        $answeredBy = $ai['provider'] ?? null;
+        // Nobody but the person changes the AI, not even the helper.
+        $isOther = $task->ai_provider !== null && $answeredBy !== null && $answeredBy !== $task->ai_provider->value;
 
-        if (! $result instanceof stdClass || ! $type->accepts('result', $task->version, $result)) {
+        if ($isOther || ! $result instanceof stdClass || ! $type->accepts('result', $task->version, $result)) {
             $this->failInvalid($task);
 
             return false;
@@ -225,7 +234,6 @@ class HelperTaskQueue
                 // First, so only one of two equal requests applies the result.
                 if (! $this->move($task, HelperTaskState::Succeeded, [
                     'result' => $result,
-                    'ai_provider' => $ai['provider'] ?? null,
                     'ai_model' => $ai['model'] ?? null,
                 ])) {
                     return false;
@@ -266,9 +274,11 @@ class HelperTaskQueue
     /**
      * Put a failed or waiting task back in the queue, for the person.
      *
+     * @param  AiProvider|null  $ai  Another AI, when the person wants one
+     *
      * @throws HelperTaskNotAllowed
      */
-    public function retry(HelperTask $task): bool
+    public function retry(HelperTask $task, ?AiProvider $ai = null): bool
     {
         if (! $task->canRetry()) {
             return false;
@@ -280,7 +290,25 @@ class HelperTaskQueue
             'max_attempts' => $task->attempts + $this->maxAttempts(),
             'error_code' => null,
             'submission_started_at' => null,
+            ...($ai === null ? [] : ['ai_provider' => $ai]),
         ]);
+    }
+
+    /**
+     * Give a task that is not running to another AI, for the person. One that
+     * stopped goes back to the queue.
+     *
+     * @throws HelperTaskNotAllowed
+     */
+    public function changeAi(HelperTask $task, AiProvider $ai): bool
+    {
+        if ($task->ai_provider === null) {
+            return false;
+        }
+
+        return $task->state === HelperTaskState::Queued
+            ? $this->keep($task, ['ai_provider' => $ai])
+            : $this->retry($task, $ai);
     }
 
     public function cancel(HelperTask $task, ?string $errorCode = null): bool
@@ -455,7 +483,7 @@ class HelperTaskQueue
     }
 
     /**
-     * Change a running task without changing its state.
+     * Change a task without changing its state.
      *
      * @param  array<string, mixed>  $values
      *

@@ -4,10 +4,12 @@ import { Check, CircleAlert, Gauge, TriangleAlert } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import AssessDialog from '@/components/fit/AssessDialog.vue';
 import FitBadge from '@/components/fit/FitBadge.vue';
+import TaskAiChange from '@/components/TaskAiChange.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import type { AiChoice, TaskAi } from '@/lib/ai';
 import { stoppedReason } from '@/lib/applications';
 import type { Readiness } from '@/lib/applications';
 import { formatMoment } from '@/lib/dates';
@@ -28,8 +30,9 @@ const props = defineProps<{
     job: Job;
     fit: JobFit | null;
     /** The newest request, while it has no answer. */
-    task: Pick<HelperTask, 'state' | 'error_code'> | null;
+    task: (Pick<HelperTask, 'id' | 'state' | 'error_code'> & TaskAi) | null;
     readiness: Readiness;
+    ai: AiChoice;
 }>();
 
 const asking = ref(false);
@@ -70,6 +73,7 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
             v-model:open="asking"
             :jobs="[job.id]"
             :readiness="readiness"
+            :ai="ai"
         />
 
         <div aria-live="polite">
@@ -91,6 +95,7 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                     >
                         {{ t('applications.helper_away') }}
                     </p>
+                    <TaskAiChange v-if="task" :task="task" />
                 </AlertDescription>
             </Alert>
             <Alert v-else-if="stopped" class="mb-4" data-test="stopped">
@@ -98,7 +103,10 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                 <AlertTitle class="line-clamp-none">{{
                     t('jobs.fit.stopped')
                 }}</AlertTitle>
-                <AlertDescription>{{ stopped }}</AlertDescription>
+                <AlertDescription>
+                    <p>{{ stopped }}</p>
+                    <TaskAiChange v-if="task" :task="task" />
+                </AlertDescription>
             </Alert>
         </div>
 
