@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\ApplicationApprovals;
 use App\Actions\PrepareApplication;
 use App\Actions\SaveApplicationDraft;
+use App\Actions\TrackApplication;
 use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Exceptions\ApplicationNotReady;
@@ -13,6 +14,7 @@ use App\HelperTasks\HelperTaskQueue;
 use App\Http\Requests\ApplicationEditRequest;
 use App\Models\Application;
 use App\Models\ApplicationDraft;
+use App\Models\ApplicationEvent;
 use App\Models\JobPosting;
 use App\Support\DraftChecks;
 use Illuminate\Http\RedirectResponse;
@@ -27,7 +29,7 @@ use Inertia\Response;
 
 class ApplicationController extends Controller
 {
-    public function __construct(private PrepareApplication $applications) {}
+    public function __construct(private PrepareApplication $applications, private TrackApplication $tracking) {}
 
     public function index(): Response
     {
@@ -36,10 +38,14 @@ class ApplicationController extends Controller
         return Inertia::render('applications/Index', [
             'applications' => Application::query()
                 ->select(['id', 'user_id', 'job_title', 'job_company', 'state', 'created_at'])
+                ->with('events')
                 ->latest()
                 ->latest('id')
                 ->get()
-                ->map(fn (Application $application) => $application->only(['id', 'job_title', 'job_company', 'state', 'created_at'])),
+                ->map(fn (Application $application) => [
+                    ...$application->only(['id', 'job_title', 'job_company', 'state', 'created_at']),
+                    ...$this->tracking($application),
+                ]),
         ]);
     }
 
@@ -67,7 +73,9 @@ class ApplicationController extends Controller
                     ? ApplicationState::InReview
                     : $application->state,
                 'editable' => $application->state->isEditable(),
+                ...$this->tracking($application),
             ],
+            'history' => $this->history($application),
             'approval' => $approved === null ? null : [
                 'version' => $approved->version,
                 'approved_at' => $application->approval?->approved_at,
@@ -185,6 +193,46 @@ class ApplicationController extends Controller
         }
 
         return to_route('applications.show', $application);
+    }
+
+    /**
+     * What the dialog that changes the state needs.
+     *
+     * @return array<string, mixed>
+     */
+    private function tracking(Application $application): array
+    {
+        $current = collect($application->standingEvents())->last();
+
+        return [
+            'since' => $current?->occurred_at,
+            'interview_at' => $current?->interview_at,
+            'next_states' => $this->tracking->next($application),
+            'last_change' => $application->lastChangeId(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function history(Application $application): array
+    {
+        $correction = $this->tracking->correction($application);
+        $corrected = $application->events->pluck('corrects_id')->filter();
+
+        return [
+            'events' => $application->events->reverse()->values()->map(fn (ApplicationEvent $event) => [
+                ...$event->only([
+                    'id', 'kind', 'from_state', 'to_state', 'source', 'sent_via', 'interview_at', 'note', 'occurred_at', 'recorded_at',
+                ]),
+                'corrected' => $corrected->contains($event->id),
+            ]),
+            'correction' => $correction === null ? null : [
+                'event_id' => $correction['event']->id,
+                'back_to' => $correction['back_to'],
+                'states' => $correction['states'],
+            ],
+        ];
     }
 
     private function language(Request $request): DraftLanguage

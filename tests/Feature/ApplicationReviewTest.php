@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\ApplicationApprovals;
+use App\Actions\TrackApplication;
 use App\Enums\ApplicationState;
 use App\Models\Application;
 use App\Models\ApplicationApproval;
@@ -218,7 +219,8 @@ class ApplicationReviewTest extends ApplicationTestCase
         $running = $this->next();
         $this->callApi("tasks/{$running}/stop", ['attempt' => 1, 'state' => 'failed', 'error_code' => 'ai_timeout'])->assertOk();
         $this->approve($application);
-        $application->refresh()->update(['state' => ApplicationState::Sent]);
+        $application->refresh();
+        app(TrackApplication::class)->change($application, ApplicationState::Sent, $application->lastChangeId());
         $changes = $this->form();
         $changes['email']['subject'] = 'Outro assunto';
 

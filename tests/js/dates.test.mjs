@@ -4,6 +4,7 @@ import {
     dayOf,
     formatDay,
     formatMoment,
+    toDateTimeInput,
     today,
 } from '../../resources/js/lib/dates.ts';
 
@@ -32,4 +33,8 @@ await test('days are shown as dd/mm/aaaa', () => {
 await test('moments show the day and time in Lisbon', () => {
     assert.equal(formatMoment('2027-01-05T09:30:00Z'), '05/01/2027, 09:30');
     assert.equal(formatMoment('2027-07-31T23:05:00Z'), '01/08/2027, 00:05');
+});
+
+await test('a field for day and time gets the time in Lisbon', () => {
+    assert.equal(toDateTimeInput('2027-07-31T23:05:00Z'), '2027-08-01T00:05');
 });

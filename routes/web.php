@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\ApplicationStatusController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
 use App\Http\Controllers\CareerImportController;
@@ -45,6 +46,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('applications/{application}/approval', 'approve')->whereNumber('application')->name('approve');
         Route::delete('applications/{application}/approval', 'reopen')->whereNumber('application')->name('reopen');
         Route::post('jobs/{job}/application', 'store')->whereNumber('job')->name('store');
+    });
+    Route::prefix('applications/{application}')->whereNumber('application')->name('applications.')->controller(ApplicationStatusController::class)->group(function () {
+        Route::post('status', 'store')->name('status');
+        Route::post('correction', 'correct')->name('correct');
+        Route::post('notes', 'note')->name('note');
     });
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
     Route::prefix('career-profile/facts')->name('career-facts.')->controller(CareerFactController::class)->group(function () {

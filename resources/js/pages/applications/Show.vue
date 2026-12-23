@@ -4,12 +4,14 @@ import {
     Briefcase,
     CircleAlert,
     CircleCheck,
+    ListChecks,
     Lock,
     Pencil,
     RotateCcw,
 } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import ApprovalPanel from '@/components/applications/ApprovalPanel.vue';
+import ApplicationHistory from '@/components/applications/ApplicationHistory.vue';
 import DraftChecks from '@/components/applications/DraftChecks.vue';
 import DraftCv from '@/components/applications/DraftCv.vue';
 import DraftEditor from '@/components/applications/DraftEditor.vue';
@@ -17,14 +19,16 @@ import DraftMessage from '@/components/applications/DraftMessage.vue';
 import JobAdvert from '@/components/applications/JobAdvert.vue';
 import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
+import StatusDialog from '@/components/applications/StatusDialog.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { stoppedReason } from '@/lib/applications';
+import { closedNotice, stoppedReason } from '@/lib/applications';
 import type {
     Application,
+    ApplicationHistory as History,
     Approval,
     Draft,
     DraftVersion,
@@ -45,6 +49,7 @@ const props = defineProps<{
     approval: Approval | null;
     draft: Draft | null;
     readiness: Readiness;
+    history: History;
 }>();
 
 defineOptions({
@@ -54,6 +59,7 @@ defineOptions({
 });
 
 const asking = ref(false);
+const changing = ref(false);
 const working = computed(() => props.task !== null && isActive(props.task));
 const stopped = computed(() => stoppedReason(props.task));
 
@@ -80,6 +86,10 @@ async function setEditing(now: boolean): Promise<void> {
     );
     // On a phone the other parts are hidden.
     [...(inputs ?? [])].find((input) => input.offsetParent !== null)?.focus();
+}
+
+function focusHistory(): void {
+    page.value?.querySelector<HTMLElement>('#history')?.focus();
 }
 
 function restoreShown(): void {
@@ -139,7 +149,22 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                 <RotateCcw />
                 {{ t('applications.again') }}
             </Button>
+            <Button
+                v-if="application.next_states.length > 0 && !editing"
+                variant="outline"
+                data-test="change-status"
+                @click="changing = true"
+            >
+                <ListChecks />
+                {{ t('applications.status.change') }}
+            </Button>
         </div>
+
+        <StatusDialog
+            v-model:open="changing"
+            :application="application"
+            @opener-gone="focusHistory"
+        />
 
         <PrepareDialog
             v-model:open="asking"
@@ -154,7 +179,7 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
         <Alert v-if="!application.editable" class="mb-6" data-test="sent">
             <Lock />
             <AlertDescription class="text-foreground">{{
-                t('applications.sent_notice')
+                closedNotice(application.state)
             }}</AlertDescription>
         </Alert>
 
@@ -356,5 +381,12 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                 :working="working"
             />
         </template>
+
+        <ApplicationHistory
+            v-if="!editing"
+            class="mt-6"
+            :application="application"
+            :history="history"
+        />
     </div>
 </template>

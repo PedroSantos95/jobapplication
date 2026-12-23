@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\ApplicationEventSource;
 use App\Enums\ApplicationState;
 use App\Enums\CareerFactKind;
 use App\Enums\DraftLanguage;
@@ -38,7 +39,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SaveApplicationDraft
 {
-    public function __construct(private ApplicationApprovals $approvals) {}
+    public function __construct(private ApplicationApprovals $approvals, private ApplicationStatus $status) {}
 
     /**
      * @param  array<string, mixed>  $result  Fits the result schema
@@ -52,7 +53,7 @@ class SaveApplicationDraft
             ?? throw new InvalidHelperTaskResult('The application is gone.');
 
         if (! $application->state->isEditable()) {
-            throw new InvalidHelperTaskResult('The application was sent.');
+            throw new InvalidHelperTaskResult('The application was sent or given up.');
         }
 
         $language = DraftLanguage::from($input['language']);
@@ -66,7 +67,7 @@ class SaveApplicationDraft
             'provider' => $task->ai_provider,
             'model' => $task->ai_model,
             'request' => $input['request'] ?? null,
-        ]);
+        ], ApplicationEventSource::Helper);
     }
 
     /**
@@ -102,7 +103,7 @@ class SaveApplicationDraft
                 return $this->add($application, [
                     ...$draft->only(['language', 'content', 'facts', 'prompt_version', 'provider', 'model']),
                     'edited_from' => $version,
-                ]);
+                ], ApplicationEventSource::User);
             });
         } catch (UniqueConstraintViolationException) {
             // Another tab saved the same version number in the meantime.
@@ -113,15 +114,15 @@ class SaveApplicationDraft
     /**
      * @param  array<string, mixed>  $values
      */
-    private function add(Application $application, array $values): ApplicationDraft
+    private function add(Application $application, array $values, ApplicationEventSource $source): ApplicationDraft
     {
-        $this->approvals->remove($application);
+        $this->approvals->remove($application, $source);
         $draft = $application->drafts()->create([
             'version' => (int) $application->drafts()->max('version') + 1,
             ...$values,
         ]);
         // The approval was removed on another copy of the record.
-        $application->refresh()->update(['state' => ApplicationState::InReview]);
+        $this->status->move($application->refresh(), ApplicationState::InReview, $source);
 
         return $draft;
     }

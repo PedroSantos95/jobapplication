@@ -21,16 +21,23 @@ export function today(): string {
     return dayOf(new Date());
 }
 
-/** Show an instant as day and time, for example `05/01/2027, 09:30`. */
-export function formatMoment(instant: string | Date): string {
-    const time = new Intl.DateTimeFormat('pt-PT', {
+/** An instant as a `datetime-local` field takes it, for example `2027-01-05T09:30`. */
+export function toDateTimeInput(instant: string | Date): string {
+    return `${dayOf(instant)}T${timeOf(instant)}`;
+}
+
+function timeOf(instant: string | Date): string {
+    return new Intl.DateTimeFormat('pt-PT', {
         timeZone: displayTimeZone,
         hour: '2-digit',
         minute: '2-digit',
         hourCycle: 'h23',
     }).format(new Date(instant));
+}
 
-    return `${formatDay(dayOf(instant))}, ${time}`;
+/** Show an instant as day and time, for example `05/01/2027, 09:30`. */
+export function formatMoment(instant: string | Date): string {
+    return `${formatDay(dayOf(instant))}, ${timeOf(instant)}`;
 }
 
 /** Show a day as dd/mm/aaaa, for example `05/01/2027`. */

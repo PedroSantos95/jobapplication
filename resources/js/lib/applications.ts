@@ -4,7 +4,20 @@ import { taskError } from './helperTasks.ts';
 import type { HelperTask } from './helperTasks.ts';
 import { t } from './i18n.ts';
 
-export type ApplicationState = 'draft' | 'in_review' | 'approved' | 'sent';
+/** In the order of the board. */
+export const applicationStates = [
+    'draft',
+    'in_review',
+    'approved',
+    'sending',
+    'sent',
+    'replied',
+    'interview',
+    'offer',
+    'rejected',
+    'withdrawn',
+] as const;
+export type ApplicationState = (typeof applicationStates)[number];
 export type DraftLanguage = 'pt' | 'en';
 export type DraftPart = 'cv' | 'letter' | 'email';
 
@@ -20,7 +33,75 @@ export type ApplicationSummary = {
     job_company: string;
     state: ApplicationState;
     created_at: string;
+    /** When it got to this state. */
+    since: string | null;
+    interview_at: string | null;
+    /** What may be recorded now. */
+    next_states: ApplicationState[];
+    /** Goes with every change, so an old page changes nothing. */
+    last_change: number | null;
 };
+
+export const sentVia = ['email', 'website', 'linkedin', 'other'] as const;
+
+/** One line of the history, as `ApplicationEvent` describes it. */
+export type ApplicationEvent = {
+    id: number;
+    kind: 'change' | 'correction' | 'undo' | 'note';
+    from_state: ApplicationState | null;
+    to_state: ApplicationState;
+    source: 'user' | 'gmail' | 'linkedin' | 'helper';
+    sent_via: (typeof sentVia)[number] | null;
+    interview_at: string | null;
+    note: string | null;
+    occurred_at: string;
+    recorded_at: string;
+    /** A later event says that this one was wrong. */
+    corrected: boolean;
+};
+
+export type ApplicationHistory = {
+    /** Newest first. */
+    events: ApplicationEvent[];
+    /** The event that can be corrected now. */
+    correction: {
+        event_id: number;
+        back_to: ApplicationState;
+        states: ApplicationState[];
+    } | null;
+};
+
+/**
+ * The columns of the board. `sending` lasts moments, so it only shows while
+ * something is there.
+ */
+export function boardColumns<T extends Pick<ApplicationSummary, 'state'>>(
+    applications: T[],
+): { state: ApplicationState; applications: T[] }[] {
+    return applicationStates
+        .map((state) => ({
+            state,
+            applications: applications.filter((item) => item.state === state),
+        }))
+        .filter(
+            (column) =>
+                column.state !== 'sending' || column.applications.length > 0,
+        );
+}
+
+/** Why the texts can no longer change. */
+export function closedNotice(state: ApplicationState): string {
+    return state === 'sending' || state === 'withdrawn'
+        ? t(`applications.${state}_notice`)
+        : t('applications.sent_notice');
+}
+
+/** The label of the day of a change. */
+export function dayLabel(state: string): string {
+    return state === 'sent' || state === 'replied' || state === 'interview'
+        ? t(`applications.status.field.day_${state}`)
+        : t('applications.status.field.day');
+}
 
 export type Application = ApplicationSummary & {
     job_posting_id: number | null;

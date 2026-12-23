@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. Nothing can be sent yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. They send it themselves, and the board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. The app sends nothing yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
 
 ## Stack
 
@@ -147,7 +147,7 @@ A `JobPosting` is a job someone may apply to. `App\Actions\SaveJobPosting` is th
 
 ## Applications
 
-An `Application` is one person's application to one job, with a copy of the advert. Its states are `draft` (nothing written yet), `in_review`, `approved` and `sent`, which nothing sets yet. Only the states in `ApplicationState::isEditable()` accept changes, so a new state is read-only unless it is added there. Each answer of the AI and each edit by the person is an `ApplicationDraft`, a numbered version that is never overwritten.
+An `Application` is one person's application to one job, with a copy of the advert. Its states are `draft` (nothing written yet), `in_review`, `approved`, `sending`, `sent`, `replied`, `interview`, `offer`, `rejected` and `withdrawn`. Only the states in `ApplicationState::isEditable()` accept changes, so a new state is read-only unless it is added there. Each answer of the AI and each edit by the person is an `ApplicationDraft`, a numbered version that is never overwritten.
 
 `App\Actions\PrepareApplication` is the only place that creates applications and asks for versions. A job has one application, so asking twice opens the same one. It refuses while the profile is incomplete or no computer is linked. If the computer is only away, the task waits for it. `App\Actions\SaveApplicationDraft` is the only place that saves a version, and describes how its content is structured.
 
@@ -161,6 +161,18 @@ An `Application` is one person's application to one job, with a copy of the adve
 - **Edits.** The browser sends plain text and `SaveApplicationDraft::edit()` saves it as a new version. It refuses when a newer version exists, for example from another tab, and the page keeps the text. `DraftEdits` puts the text into the content and `TextSources` decides which facts a changed line keeps: those of the original line it resembles, or none. The checks then run again. Dates, language levels and links come from the profile and are not edited here. An edit never changes the profile.
 - **Requests.** Asking again may include a `request` of up to 300 characters. The AI then starts from the newest version, without its contacts and signature. Without a request it starts from the profile.
 - **Prompt.** `resources/prompts/tailor_application/v2.md`. The part after its marker is used only when there is a request. To change a released prompt, add the next version file and raise `TailorApplication::PROMPT_VERSION`. Each version of an application records the prompt version, the AI provider and the model.
+
+### Status and history
+
+`App\Actions\ApplicationStatus` is the only place that writes the state, each time with an `ApplicationEvent`: the old and new state, when it happened (`occurred_at`), when it was recorded (`recorded_at`) and its source, which is `user`, `gmail`, `linkedin` or `helper`. The texts and the approval move an application up to `approved`. `App\Actions\TrackApplication` does the rest, for the person and for any program that sends or reads answers.
+
+- **What can follow** a state is in `ApplicationState::next()`. Marking as sent needs the approved version, a day and a way. There may be several interviews, each with its own `interview_at`, also in the future. An answer cannot be older than the sending.
+- **Corrections.** Only the last change can be corrected, so go back one by one. A `correction` takes its place and an `undo` says that it never happened. Both are new events and the wrong one stays. What the app itself sent cannot be undone.
+- **What counts.** `Application::standingEvents()` leaves out what was corrected or undone. Statistics and reminders start there, not from the raw events.
+- **Days.** The person gives a day in Lisbon. Today is saved as the current time and another day as noon.
+- **Old pages.** Every change carries the last event the page knew about, and is refused when there is a newer one.
+- **Sending from the app.** `startSending()` moves an approved application to `sending` and returns the version to send. Only one caller can do it. Then call `finishSending()`, or `stopSending()` when it is certain that nothing was sent.
+- **Giving up** cancels what the AI is writing.
 
 ## Helper tasks
 

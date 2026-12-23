@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Enums\ApplicationEventSource;
 use App\Enums\ApplicationState;
 use App\Exceptions\ApplicationRefused;
 use App\Models\Application;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ApplicationApprovals
 {
+    public function __construct(private ApplicationStatus $status) {}
+
     /**
      * The version that may be sent, or null. It is the newest one, and its
      * content is still what the person approved. Reads the database each time.
@@ -61,7 +64,7 @@ class ApplicationApprovals
                 'content_hash' => $latest->contentHash(),
                 'approved_at' => now(),
             ]);
-            $application->update(['state' => ApplicationState::Approved]);
+            $this->status->move($application, ApplicationState::Approved);
         });
     }
 
@@ -70,14 +73,14 @@ class ApplicationApprovals
      *
      * @throws ApplicationRefused
      */
-    public function remove(Application $application): void
+    public function remove(Application $application, ApplicationEventSource $source = ApplicationEventSource::User): void
     {
-        DB::transaction(function () use ($application): void {
+        DB::transaction(function () use ($application, $source): void {
             $application = $application->lockForChange();
             ApplicationApproval::query()->where('application_id', $application->id)->delete();
 
             if ($application->state === ApplicationState::Approved) {
-                $application->update(['state' => ApplicationState::InReview]);
+                $this->status->move($application, ApplicationState::InReview, $source);
             }
         });
     }

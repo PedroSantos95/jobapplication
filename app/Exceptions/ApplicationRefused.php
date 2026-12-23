@@ -27,6 +27,42 @@ class ApplicationRefused extends RuntimeException
         return new self('sent');
     }
 
+    /** Something is sending it at this moment. */
+    public static function sending(): self
+    {
+        return new self('sending');
+    }
+
+    /** The person gave up on it. */
+    public static function withdrawn(): self
+    {
+        return new self('withdrawn');
+    }
+
+    /** Its state changed since the person looked at it. */
+    public static function changed(): self
+    {
+        return new self('changed');
+    }
+
+    /** Only an approved version may be sent. */
+    public static function notApproved(): self
+    {
+        return new self('not_approved');
+    }
+
+    /** The state cannot follow the current one. */
+    public static function notAllowed(): self
+    {
+        return new self('not_allowed');
+    }
+
+    /** An answer cannot be older than the application. */
+    public static function beforeSent(): self
+    {
+        return new self('before_sent');
+    }
+
     /** The AI is writing another version. */
     public static function beingWritten(): self
     {

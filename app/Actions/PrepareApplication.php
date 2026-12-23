@@ -2,7 +2,6 @@
 
 namespace App\Actions;
 
-use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Enums\HelperTaskState;
 use App\Exceptions\ApplicationNotReady;
@@ -25,7 +24,11 @@ use Illuminate\Support\Facades\File;
  */
 class PrepareApplication
 {
-    public function __construct(private HelperTaskQueue $queue, private ApplicationApprovals $approvals) {}
+    public function __construct(
+        private HelperTaskQueue $queue,
+        private ApplicationApprovals $approvals,
+        private ApplicationStatus $status,
+    ) {}
 
     /**
      * What stands in the way. Missing facts and no linked helper stop a
@@ -62,13 +65,13 @@ class PrepareApplication
             return DB::transaction(function () use ($job, $language): Application {
                 $application = Application::create([
                     'job_posting_id' => $job->id,
-                    'state' => ApplicationState::Draft,
                     'language' => $language,
                     'job_title' => $job->title,
                     'job_company' => $job->company,
                     'job_url' => $job->url,
                     'job_description' => $job->description,
                 ]);
+                $this->status->created($application);
                 $this->ask($application, $language);
 
                 return $application;

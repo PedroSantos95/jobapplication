@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    boardColumns,
     canAsk,
+    closedNotice,
     leftOutFacts,
     lineMark,
     paragraphText,
@@ -146,4 +148,28 @@ await test('the form gets plain text, and no facts of the lines', () => {
     });
     assert.equal(letter.body, 'Uma. Duas.\n\nTrês.');
     assert.equal(email.subject, 'Assunto');
+});
+
+await test('the board has a column for each state, and sending only when used', () => {
+    const states = (items) => boardColumns(items).map((column) => column.state);
+
+    assert.equal(states([]).length, 9);
+    assert.equal(states([]).includes('sending'), false);
+    assert.equal(states([{ state: 'sending' }]).includes('sending'), true);
+    assert.deepEqual(
+        boardColumns([
+            { id: 1, state: 'sent' },
+            { id: 2, state: 'draft' },
+            { id: 3, state: 'sent' },
+        ])
+            .find((column) => column.state === 'sent')
+            .applications.map((item) => item.id),
+        [1, 3],
+    );
+});
+
+await test('the page says why the texts cannot change', () => {
+    assert.match(closedNotice('withdrawn'), /Desistiu/);
+    assert.match(closedNotice('sending'), /a ser enviada/);
+    assert.match(closedNotice('interview'), /já foi enviada/);
 });

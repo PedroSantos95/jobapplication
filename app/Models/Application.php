@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ApplicationEventKind;
 use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Enums\HelperTaskState;
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $id
  * @property int|null $job_posting_id
  * @property string|null $helper_task_id The last request to the AI.
- * @property ApplicationState $state
+ * @property ApplicationState $state Written only by ApplicationStatus.
  * @property DraftLanguage $language The one asked for last.
  * @property string $job_title
  * @property string $job_company
@@ -30,10 +31,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ApplicationApproval|null $approval Changed and checked only by ApplicationApprovals.
  */
 #[Fillable([
-    'job_posting_id', 'helper_task_id', 'state', 'language', 'job_title', 'job_company', 'job_url', 'job_description',
+    'job_posting_id', 'helper_task_id', 'language', 'job_title', 'job_company', 'job_url', 'job_description',
 ])]
 class Application extends UserOwnedModel
 {
+    protected $attributes = ['state' => ApplicationState::Draft->value];
+
     /**
      * @return HasMany<ApplicationDraft, $this>
      */
@@ -48,6 +51,50 @@ class Application extends UserOwnedModel
     public function approval(): HasOne
     {
         return $this->hasOne(ApplicationApproval::class);
+    }
+
+    /**
+     * The whole history, with what was corrected and the notes.
+     *
+     * @return HasMany<ApplicationEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(ApplicationEvent::class)->orderBy('id');
+    }
+
+    /**
+     * What really happened, oldest first: a correction takes the place of the
+     * event it corrects, and what was undone is left out. Statistics and
+     * reminders start here.
+     *
+     * @return list<ApplicationEvent>
+     */
+    public function standingEvents(): array
+    {
+        $standing = [];
+
+        // Only the last one that stands can be corrected or undone.
+        foreach ($this->events as $event) {
+            if (in_array($event->kind, [ApplicationEventKind::Correction, ApplicationEventKind::Undo], true)) {
+                array_pop($standing);
+            }
+
+            if (in_array($event->kind, [ApplicationEventKind::Change, ApplicationEventKind::Correction], true)) {
+                $standing[] = $event;
+            }
+        }
+
+        return $standing;
+    }
+
+    /**
+     * The newest event that is not just a note. It tells whether something
+     * changed since a page was opened.
+     */
+    public function lastChangeId(): ?int
+    {
+        return $this->events->last(fn (ApplicationEvent $event) => $event->kind !== ApplicationEventKind::Note)?->id;
     }
 
     /**
@@ -68,7 +115,7 @@ class Application extends UserOwnedModel
 
     /**
      * Read it again inside a transaction, before changing its texts or its
-     * approval. Refused once it was sent.
+     * approval. Refused once it was sent or given up.
      *
      * @throws ApplicationRefused
      */
@@ -76,7 +123,12 @@ class Application extends UserOwnedModel
     {
         $application = self::query()->lockForUpdate()->findOrFail($this->id);
 
-        return $application->state->isEditable() ? $application : throw ApplicationRefused::sent();
+        return match (true) {
+            $application->state->isEditable() => $application,
+            $application->state === ApplicationState::Withdrawn => throw ApplicationRefused::withdrawn(),
+            $application->state === ApplicationState::Sending => throw ApplicationRefused::sending(),
+            default => throw ApplicationRefused::sent(),
+        };
     }
 
     /**

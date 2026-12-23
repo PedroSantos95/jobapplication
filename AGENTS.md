@@ -12,6 +12,7 @@
 - Everything about LinkedIn is off unless `LinkedInIntegration` says otherwise. Its task types extend `LinkedInTask`, its routes use `EnsureLinkedInIsOn` and its screens read the shared `linkedInEnabled` prop. Never make another switch or weaken the test that checks this.
 - Only `php artisan admin:grant` makes an administrator. Admin routes use `EnsureAdministrator` and answer 404 to everyone else.
 - Approve and reopen applications only through `ApplicationApprovals`. Anything that sends an application asks `ApplicationApprovals::approvedDraft()` at the moment of sending and sends only that version. A new `ApplicationState` is read-only unless `isEditable()` lists it.
+- Only `ApplicationStatus` writes the state of an application, always with an `ApplicationEvent`. Record sending, answers and corrections through `TrackApplication` with the right `ApplicationEventSource`. Events are never changed or erased. Read what counts from `Application::standingEvents()`.
 - Open a link that came from a person or a page only with `PublicPageFetcher`. The server never opens LinkedIn.
 - Create and change helper tasks only through `HelperTaskQueue`. Check inputs and results against the schemas in `contracts/`, and update `contracts/README.md` with any change to the API or the states. A changed schema is a new version.
 - Task inputs and results are personal data. Never log them, put them in an exception message or show them on the task page. A task that may have submitted something is never retried without the person's confirmation.
