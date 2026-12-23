@@ -71,6 +71,20 @@ export type ApplicationHistory = {
     } | null;
 };
 
+export type EmailFile = { document: 'cv' | 'letter'; name: string };
+
+/** The last attempt to send it from Gmail, as `ApplicationEmail` describes it. */
+export type SentEmail = {
+    recipient: string;
+    subject: string;
+    files: EmailFile[];
+    version: number;
+    outcome: 'sending' | 'sent' | 'not_sent' | 'unknown';
+    started_at: string;
+    /** Only the person can tell whether it was sent. */
+    needs_check: boolean;
+};
+
 /**
  * The columns of the board. `sending` lasts moments, so it only shows while
  * something is there.

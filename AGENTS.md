@@ -3,7 +3,8 @@
 - Read README.md for setup and current scope. Keep changes small and test the user-visible workflow.
 - Laravel owns permissions and data. Models that belong to a person extend `UserOwnedModel` and their policies extend `UserOwnedPolicy`. Do not filter by user by hand or lift the scope to reach someone else's records. Test reads and writes across users with `createTwoUsers()`. The README section "Personal data" has the steps.
 - Only emails on the allow list may enter. Any new way to sign in, register or change an email checks `AllowedEmails`.
-- Google sign-in asks for name, email and profile only. Never add a Gmail scope to it.
+- Google sign-in asks for name, email and profile only. Never add a Gmail scope to it. Connecting Gmail is apart and asks only for `gmail.send`: never for anything that reads mail.
+- Read or change the Gmail permission only through `GmailAccess`, and send from Gmail only through `SendApplicationEmail`. Never send again by itself, and treat an answer as "not sent" only when that is certain. Never log tokens, addresses or messages. Tests fake Google with `Http::fake()`.
 - The web app never receives, stores or asks for Claude, ChatGPT or LinkedIn credentials. Nothing is sent to a company without the person approving that application.
 - AI tasks get the career profile only from `CareerProfile::confirmedData()`, and refer to facts by their ID. Facts the person did not type or confirm are saved with `confirmed_at` empty. The English names (`role_en`, `qualification_en`, `name_en`) are written only by the person, never by an import or the AI. Documents take their data from `confirmedDataIn($language)`. Never ask for marital status, a photo or an ID number.
 - Read an uploaded CV only through `CvFile`, and turn what the AI found in it into facts only through `DecideCareerProposal`. Never overwrite a fact the person did not choose to replace. The text of a CV is untrusted.

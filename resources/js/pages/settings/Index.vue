@@ -4,6 +4,7 @@ import {
     BriefcaseBusiness,
     ChevronRight,
     ListTodo,
+    Mail,
     Monitor,
     ShieldCheck,
     UserRound,
@@ -12,6 +13,7 @@ import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { t } from '@/lib/i18n';
 import { edit as admin } from '@/routes/admin/settings';
+import { show as gmail } from '@/routes/gmail';
 import { index as helperTasks } from '@/routes/helper-tasks';
 import { index as helpers } from '@/routes/helpers';
 import { show as linkedIn } from '@/routes/linkedin';
@@ -49,6 +51,12 @@ const entries = computed(() => [
               },
           ]
         : []),
+    {
+        title: t('gmail.title'),
+        description: t('settings.gmail_description'),
+        href: gmail(),
+        icon: Mail,
+    },
     {
         title: t('nav.account'),
         description: t('settings.account_description'),

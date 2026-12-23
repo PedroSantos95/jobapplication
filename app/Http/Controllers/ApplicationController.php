@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\ApplicationApprovals;
 use App\Actions\PrepareApplication;
 use App\Actions\SaveApplicationDraft;
+use App\Actions\SendApplicationEmail;
 use App\Actions\TrackApplication;
 use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
@@ -14,9 +15,12 @@ use App\HelperTasks\HelperTaskQueue;
 use App\Http\Requests\ApplicationEditRequest;
 use App\Models\Application;
 use App\Models\ApplicationDraft;
+use App\Models\ApplicationEmail;
 use App\Models\ApplicationEvent;
 use App\Models\JobPosting;
 use App\Support\DraftChecks;
+use App\Support\EmailMessage;
+use App\Support\GmailApi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -49,7 +53,7 @@ class ApplicationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals): Response
+    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails): Response
     {
         Gate::authorize('view', $application);
 
@@ -81,6 +85,8 @@ class ApplicationController extends Controller
                 'approved_at' => $application->approval?->approved_at,
                 'approved_by' => $application->approval?->user->name,
             ],
+            'can_email' => GmailApi::isConfigured() && $application->state->isEditable(),
+            'email' => $this->email($emails->latest($application)),
             'task' => $application->helperTask?->only(['state', 'error_code']),
             'versions' => $drafts->map(fn (ApplicationDraft $draft) => $draft->only(['version', 'language', 'edited_from', 'request', 'created_at'])),
             'draft' => $draft === null ? null : [
@@ -232,6 +238,19 @@ class ApplicationController extends Controller
                 'back_to' => $correction['back_to'],
                 'states' => $correction['states'],
             ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function email(?ApplicationEmail $email): ?array
+    {
+        return $email === null ? null : [
+            ...$email->only(['recipient', 'files', 'outcome', 'started_at']),
+            'version' => $email->draft->version,
+            'subject' => EmailMessage::subject($email->draft),
+            'needs_check' => $email->needsCheck(),
         ];
     }
 

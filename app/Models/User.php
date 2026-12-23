@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Actions\GmailAccess;
+use App\Support\CurrentUser;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -40,6 +42,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     protected static function booted(): void
     {
+        // Otherwise Google would still list the permission after the account is gone.
+        static::deleting(function (self $user): void {
+            app(CurrentUser::class)->run($user, fn () => app(GmailAccess::class)->disconnect());
+        });
+
         // The database deletes the records, but knows nothing of the files.
         static::deleted(fn (self $user) => CareerImport::disk()->deleteDirectory(CareerImport::folder($user->id)));
     }

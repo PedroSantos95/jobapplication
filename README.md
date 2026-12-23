@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Avaliar adequação** says how well one or several jobs fit, with a score, the reasons and what is missing. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. The CV and the letter can be opened and downloaded as PDF files. They send it themselves, and the board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. The app sends nothing yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. While the LinkedIn integration is on, **Definições › LinkedIn** connects the person's LinkedIn account through a browser window on their computer and sets daily limits, and **Procurar no LinkedIn** in **Ofertas** saves searches and brings the jobs they find into the same list. Nothing applies there yet. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Avaliar adequação** says how well one or several jobs fit, with a score, the reasons and what is missing. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. The CV and the letter can be opened and downloaded as PDF files. With their Gmail connected, **Enviar por email** sends the approved version from their own address, after they confirm the recipient. Otherwise they send it themselves. The board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. While the LinkedIn integration is on, **Definições › LinkedIn** connects the person's LinkedIn account through a browser window on their computer and sets daily limits, and **Procurar no LinkedIn** in **Ofertas** saves searches and brings the jobs they find into the same list. Nothing applies there yet. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
 
 ## Stack
 
@@ -36,7 +36,7 @@ Setup copies `stubs/local-settings.stub` to `.env`. Fill in these settings there
 | Setting                                    | Purpose                                                                                   |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `ALLOWED_EMAILS`                           | Emails that can register and sign in, separated by commas. While it is empty, nobody can. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button is hidden while either is empty.                               |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in and sending from Gmail. Both are hidden while either is empty.             |
 | `APP_URL`                                  | The address people open. Google sign-in returns to it.                                    |
 
 Open http://localhost:8000. Run `php artisan schedule:work` in another terminal to take back tasks of a helper that disappeared and to delete old task data. Local mail goes to `storage/logs/laravel.log`. Use `npm run dev` in a second terminal for live frontend updates. Keep your existing application key on subsequent installs. Use `composer install`, `npm ci`, `npm ci --prefix helper`, `php artisan migrate` and `npm run build` for updates.
@@ -44,6 +44,22 @@ Open http://localhost:8000. Run `php artisan schedule:work` in another terminal 
 ### Google credentials
 
 In the Google Cloud console, create an OAuth client of type "Web application" and add `<APP_URL>/auth/google/callback` as an authorized redirect URI, for example `http://localhost:8000/auth/google/callback`. The consent screen needs only the `openid`, `email` and `profile` scopes.
+
+### Gmail
+
+Sending from Gmail uses the same OAuth client. In the same Google Cloud project:
+
+1. Enable the Gmail API.
+2. Add `<APP_URL>/settings/gmail/callback` as another authorized redirect URI.
+3. Add the scope `https://www.googleapis.com/auth/gmail.send` to the consent screen. Google classifies it as [sensitive](https://developers.google.com/workspace/gmail/api/auth/scopes). Never add one that reads mail.
+
+What Google allows depends on the [audience of the project](https://support.google.com/cloud/answer/15549945) (checked on 2026-12-23):
+
+- **External, in testing.** Only the test users listed there can connect, up to 100. The permission [expires after seven days](https://developers.google.com/identity/protocols/oauth2), and the person connects again.
+- **External, in production, not verified.** People see a warning, and no more than 100 can ever connect. The seven days are documented only for testing.
+- **Personal.** No verification, warning or seven days, but only the Google account that created the project can use it, also for signing in. It is chosen when the project is created and cannot be changed later.
+
+A permission also ends when it is not used for six months or when the person changes their Google password.
 
 ## Start the helper
 
@@ -218,6 +234,20 @@ An `Application` is one person's application to one job, with a copy of the adve
 - **Old pages.** Every change carries the last event the page knew about, and is refused when there is a newer one.
 - **Sending from the app.** `startSending()` moves an approved application to `sending` and returns the version to send. Only one caller can do it. Then call `finishSending()`, or `stopSending()` when it is certain that nothing was sent.
 - **Giving up** cancels what the AI is writing.
+
+### Sending from Gmail
+
+Connecting Gmail, in **Definições › Gmail**, is apart from signing in with Google. `App\Actions\GmailAccess` is the only place that keeps, reads and ends the permission, and `App\Support\GmailApi` makes the requests. The app asks only for `gmail.send`. It cannot read the mailbox and does not even know the address: Gmail adds the sender. The tokens are encrypted and deleted when the person disconnects or when Google refuses them.
+
+`App\Actions\SendApplicationEmail` is the only place that sends. Each attempt is an `ApplicationEmail`, with the version, the recipient, the files, the time and the ID Gmail gave it.
+
+- **What goes.** The email of the approved version, with its files from `ApplicationFiles`. The request says which version the person saw, and another one is refused. `EmailMessage` writes it and keeps the subject in one line.
+- **Recipient.** The person types or picks one address and confirms it. Addresses in the advert are only suggestions, because anyone could have written them.
+- **Once.** The application moves to `sending`, and the attempt is saved, before anything goes to Google. A second request finds it there and stops.
+- **Certain that nothing was sent.** Gmail refused it, or there was no connection. The application goes back to approved and the person can try again.
+- **In doubt.** Anything else, such as a timeout, an error of Google's servers or an attempt interrupted for five minutes. The application stays in `sending` and nothing is tried again. The person looks in their Sent folder and says what happened.
+- **Daily limit.** 20 a day for each person, counted in Lisbon, with those in doubt. The numbers are in `config/gmail.php`.
+- **Disconnecting** ends the permission at Google and deletes the tokens. Google ends everything the person allowed the project, so it may ask again when they next sign in with Google. If Google does not answer, the tokens are deleted anyway and the page says where to remove the permission. Deleting the account does the same.
 
 ## Helper tasks
 

@@ -8,6 +8,7 @@ import {
     Lock,
     Pencil,
     RotateCcw,
+    Send,
 } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import ApprovalPanel from '@/components/applications/ApprovalPanel.vue';
@@ -17,6 +18,7 @@ import DraftCv from '@/components/applications/DraftCv.vue';
 import DraftEditor from '@/components/applications/DraftEditor.vue';
 import DraftFiles from '@/components/applications/DraftFiles.vue';
 import DraftMessage from '@/components/applications/DraftMessage.vue';
+import EmailRecord from '@/components/applications/EmailRecord.vue';
 import JobAdvert from '@/components/applications/JobAdvert.vue';
 import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
@@ -35,12 +37,19 @@ import type {
     DraftVersion,
     Readiness,
     ScreenPart,
+    SentEmail,
 } from '@/lib/applications';
 import { formatMoment } from '@/lib/dates';
 import { isActive } from '@/lib/helperTasks';
 import type { HelperTask } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
-import { again, index, restore, show } from '@/routes/applications';
+import {
+    again,
+    email as emailPage,
+    index,
+    restore,
+    show,
+} from '@/routes/applications';
 import { show as showJob } from '@/routes/jobs';
 
 const props = defineProps<{
@@ -51,6 +60,9 @@ const props = defineProps<{
     draft: Draft | null;
     readiness: Readiness;
     history: History;
+    /** Whether this installation can send from Gmail. */
+    can_email: boolean;
+    email: SentEmail | null;
 }>();
 
 defineOptions({
@@ -105,9 +117,15 @@ function restoreShown(): void {
 }
 
 const poll = usePoll(4000, {}, { autoStart: false });
-watch(working, (now) => (now ? poll.start() : poll.stop()), {
-    immediate: true,
-});
+/** Another tab may be sending it now. */
+const sending = computed(
+    () => props.application.state === 'sending' && !props.email?.needs_check,
+);
+watch(
+    () => working.value || sending.value,
+    (now) => (now ? poll.start() : poll.stop()),
+    { immediate: true },
+);
 </script>
 
 <template>
@@ -124,8 +142,15 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                 <CircleCheck v-if="approval" />
                 {{ t(`applications.state.${application.state}`) }}
             </Badge>
+            <Button v-if="can_email && approval && !editing" as-child>
+                <Link :href="emailPage(application.id)" data-test="email">
+                    <Send />
+                    {{ t('applications.email.open') }}
+                </Link>
+            </Button>
             <Button
                 v-if="draft && isLatest && application.editable && !editing"
+                :variant="can_email && approval ? 'outline' : 'default'"
                 data-test="edit"
                 @click="setEditing(true)"
             >
@@ -183,6 +208,13 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                 closedNotice(application.state)
             }}</AlertDescription>
         </Alert>
+
+        <EmailRecord
+            v-if="email"
+            class="mb-6"
+            :application-id="application.id"
+            :email="email"
+        />
 
         <div aria-live="polite">
             <Alert v-if="working" class="mb-6" data-test="working">

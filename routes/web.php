@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\ApplicationEmailController;
 use App\Http\Controllers\ApplicationFileController;
 use App\Http\Controllers\ApplicationStatusController;
 use App\Http\Controllers\Auth\GoogleController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\CareerImportController;
 use App\Http\Controllers\CareerProfileController;
 use App\Http\Controllers\CareerProposalController;
 use App\Http\Controllers\FitAssessmentController;
+use App\Http\Controllers\GmailController;
 use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
@@ -64,6 +66,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('correction', 'correct')->name('correct');
         Route::post('notes', 'note')->name('note');
     });
+    Route::prefix('applications/{application}/email')->whereNumber('application')->name('applications.')->controller(ApplicationEmailController::class)->group(function () {
+        Route::get('/', 'show')->name('email');
+        Route::post('/', 'send')->middleware('throttle:20,1,application-email')->name('send');
+        Route::post('outcome', 'settle')->name('settle');
+    });
     Route::get('applications/{application}/versions/{version}/{document}', [ApplicationFileController::class, 'show'])
         ->whereNumber(['application', 'version'])->middleware('throttle:60,1,application-files')->name('applications.file');
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
@@ -89,6 +96,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{proposal}', 'destroy')->name('destroy');
     });
     Route::inertia('settings', 'settings/Index')->name('settings.index');
+    Route::prefix('settings/gmail')->name('gmail.')->controller(GmailController::class)->group(function () {
+        Route::get('/', 'show')->name('show');
+        Route::delete('/', 'destroy')->name('destroy');
+        Route::get('connect', 'connect')->middleware('throttle:20,1,gmail')->name('connect');
+        Route::get('callback', 'callback')->middleware('throttle:20,1,gmail')->name('callback');
+    });
     Route::prefix('settings/helper')->name('helpers.')->controller(HelperController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('code', 'storeCode')->middleware('throttle:20,1,helper-code')->name('code');
