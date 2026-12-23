@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Scope;
  */
 class OwnerScope implements Scope
 {
+    /**
+     * @param  bool  $withShared  Also show the records that belong to nobody
+     */
+    public function __construct(private readonly bool $withShared = false) {}
+
     public function apply(Builder $builder, Model $model): void
     {
         $userId = app(CurrentUser::class)->id();
@@ -22,6 +27,10 @@ class OwnerScope implements Scope
             return;
         }
 
-        $builder->where($model->qualifyColumn('user_id'), $userId);
+        $column = $model->qualifyColumn('user_id');
+
+        $this->withShared
+            ? $builder->where(fn (Builder $query) => $query->where($column, $userId)->orWhereNull($column))
+            : $builder->where($column, $userId);
     }
 }

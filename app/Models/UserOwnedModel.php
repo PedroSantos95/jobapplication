@@ -13,16 +13,33 @@ use LogicException;
  * binding, only see the current user's records. Without a current user they
  * see nothing.
  *
- * @property int $user_id
+ * @property int|null $user_id Empty only in a shared record.
  * @property-read User $user
  */
 abstract class UserOwnedModel extends Model
 {
+    /** Whether some records belong to nobody and everybody may read them. */
+    protected const bool MAY_BE_SHARED = false;
+
+    /** Whether this record belongs to nobody. */
+    public function isShared(): bool
+    {
+        return false;
+    }
+
     protected static function booted(): void
     {
-        static::addGlobalScope(new OwnerScope);
+        static::addGlobalScope(new OwnerScope(static::MAY_BE_SHARED));
 
         static::creating(function (self $model): void {
+            if ($model->isShared()) {
+                if ($model->user_id !== null) {
+                    throw new LogicException(sprintf('A shared %s has no user.', $model::class));
+                }
+
+                return;
+            }
+
             $currentId = app(CurrentUser::class)->id();
 
             $model->user_id ??= $currentId ?? throw new LogicException(

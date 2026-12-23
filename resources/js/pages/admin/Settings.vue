@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { updateLinkedIn } from '@/actions/App/Http/Controllers/Admin/SettingsController';
+import JobFeedSection from '@/components/admin/JobFeedSection.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,16 +16,15 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { formatMoment } from '@/lib/dates';
+import { lastChangeText } from '@/lib/admin';
+import type { JobFeed, SwitchChange } from '@/lib/admin';
 import { t } from '@/lib/i18n';
 import { edit } from '@/routes/admin/settings';
 import { index as settings } from '@/routes/settings';
 
-const props = defineProps<{
-    linkedIn: {
-        enabled: boolean;
-        last_change: { enabled: boolean; by: string | null; at: string } | null;
-    };
+defineProps<{
+    linkedIn: { enabled: boolean; last_change: SwitchChange | null };
+    itJobs: JobFeed;
 }>();
 
 defineOptions({
@@ -38,17 +38,6 @@ defineOptions({
 
 const processing = ref(false);
 const confirming = ref(false);
-
-const lastChange = computed(() => {
-    const change = props.linkedIn.last_change;
-
-    return change === null
-        ? t('admin.never_changed')
-        : t(change.enabled ? 'admin.last_on' : 'admin.last_off', {
-              name: change.by ?? t('admin.deleted_account'),
-              time: formatMoment(change.at),
-          });
-});
 
 function save(enabled: boolean): void {
     router.put(
@@ -108,9 +97,11 @@ function change(enabled: boolean): void {
                 class="text-sm wrap-anywhere text-muted-foreground"
                 data-test="last-change"
             >
-                {{ lastChange }}
+                {{ lastChangeText(linkedIn.last_change) }}
             </p>
         </section>
+
+        <JobFeedSection :feed="itJobs" class="mt-6" />
     </div>
 
     <Dialog v-model:open="confirming">

@@ -11,6 +11,7 @@ use App\Exceptions\UnreadableJobPage;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\Application;
 use App\Models\CareerProfile;
+use App\Models\JobArchive;
 use App\Models\JobPosting;
 use App\Support\AdvertLanguage;
 use App\Support\JobLink;
@@ -36,25 +37,30 @@ class JobPostingController extends Controller
         $byFit = $request->query('sort') === 'fit';
         $profileVersion = CareerProfile::current()->version();
         $jobs = JobPosting::query()
-            ->select(['id', 'user_id', 'created_at', ...JobPosting::ADVERT])
+            ->select(['id', 'user_id', 'job_feed_id', 'source', 'closed_at', 'created_at', ...array_diff(JobPosting::ADVERT, ['description'])])
             ->with([
                 'fit' => fn (Relation $query) => $query->select(self::columns(['score', 'recommendation', 'profile_version', 'advert_hash'])),
                 'fitRequest' => fn (Relation $query) => $query->select(self::columns(['assessed_at', 'helper_task_id'])),
                 'fitRequest.helperTask:id,user_id,state,error_code',
             ])
-            ->whereNull('archived_at', not: $archived)
+            ->has('archive', $archived ? '>=' : '<')
             ->latest()
             ->latest('id')
             ->get();
 
+        // Descriptions are long and there are many jobs. Only a score needs them.
+        $scored = $jobs->filter(fn (JobPosting $job) => $job->fit !== null);
+        $descriptions = JobPosting::query()->whereKey($scored->modelKeys())->pluck('description', 'id');
+        $scored->each(fn (JobPosting $job) => $job->setAttribute('description', $descriptions[$job->id]));
+
         return Inertia::render('jobs/Index', [
             'archived' => $archived,
-            'archivedCount' => JobPosting::query()->whereNotNull('archived_at')->count(),
+            'archivedCount' => JobPosting::query()->has('archive')->count(),
             'sort' => $byFit ? 'fit' : 'newest',
             // Those without a score come last. The sort keeps the order of equals.
             'jobs' => ($byFit ? $jobs->sortByDesc(fn (JobPosting $job) => $job->fit->score ?? -1)->values() : $jobs)
                 ->map(fn (JobPosting $job) => [
-                    ...$job->only(['id', 'title', 'company', 'location', 'country', 'work_mode']),
+                    ...$job->only(['id', 'source', 'title', 'company', 'location', 'country', 'work_mode', 'closed_at']),
                     'added_at' => $job->created_at,
                     'fit' => $job->fit === null ? null : [
                         ...$job->fit->only(['score', 'recommendation']),
@@ -78,7 +84,7 @@ class JobPostingController extends Controller
                 ...$job->only([
                     'id', 'source', 'url', 'title', 'company', 'location', 'country', 'work_mode', 'contract_type',
                     'salary_min', 'salary_max', 'salary_currency', 'salary_period', 'description', 'easy_apply',
-                    'published_at', 'expires_at', 'archived_at',
+                    'published_at', 'expires_at', 'closed_at', 'archived_at',
                 ]),
                 'added_at' => $job->created_at,
             ],
@@ -140,9 +146,9 @@ class JobPostingController extends Controller
 
     public function archive(JobPosting $job): RedirectResponse
     {
-        Gate::authorize('update', $job);
+        Gate::authorize('archive', $job);
 
-        $job->update(['archived_at' => $job->archived_at ?? now()]);
+        JobArchive::query()->createOrFirst(['job_posting_id' => $job->id], ['archived_at' => now()]);
         $this->toast('success', __('jobs.archived'));
 
         return to_route('jobs.show', $job);
@@ -150,9 +156,9 @@ class JobPostingController extends Controller
 
     public function restore(JobPosting $job): RedirectResponse
     {
-        Gate::authorize('update', $job);
+        Gate::authorize('archive', $job);
 
-        $job->update(['archived_at' => null]);
+        JobArchive::query()->where('job_posting_id', $job->id)->delete();
         $this->toast('success', __('jobs.restored'));
 
         return to_route('jobs.show', $job);

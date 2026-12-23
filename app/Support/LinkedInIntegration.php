@@ -43,10 +43,6 @@ class LinkedInIntegration
 
     public function lastChange(): ?AppSettingChange
     {
-        return AppSettingChange::query()
-            ->with('author')
-            ->where('key', self::SETTING)
-            ->latest('id')
-            ->first();
+        return AppSetting::lastChange(self::SETTING);
     }
 }

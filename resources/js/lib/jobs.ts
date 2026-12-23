@@ -10,7 +10,7 @@ export type ContractType =
     | 'temporary'
     | 'internship';
 export type SalaryPeriod = 'year' | 'month' | 'week' | 'day' | 'hour';
-export type JobSource = 'link' | 'text' | 'linkedin';
+export type JobSource = 'link' | 'text' | 'linkedin' | 'itjobs';
 
 type Place = { location: string | null; country: string | null };
 
@@ -36,10 +36,13 @@ export type ReadJob = Place &
 
 export type JobSummary = Place & {
     id: number;
+    source: JobSource;
     title: string;
     company: string;
     work_mode: WorkMode | null;
     added_at: string;
+    /** Since when its source no longer has it. */
+    closed_at: string | null;
 };
 
 /** A job in the list, with how well it fits. */
@@ -51,7 +54,6 @@ export type ListedJob = JobSummary & {
 
 export type Job = JobSummary &
     Salary & {
-        source: JobSource;
         url: string | null;
         contract_type: ContractType | null;
         description: string;

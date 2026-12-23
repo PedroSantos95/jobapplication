@@ -126,6 +126,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(EnsureAdministrator::class)->prefix('admin/settings')->name('admin.settings.')->controller(AdminSettingsController::class)->group(function () {
     Route::get('/', 'edit')->name('edit');
     Route::put('linkedin', 'updateLinkedIn')->name('linkedin');
+    Route::put('itjobs', 'updateItJobs')->name('itjobs');
+    Route::post('itjobs/run', 'runItJobs')->name('itjobs.run');
 });
 
 require __DIR__.'/settings.php';

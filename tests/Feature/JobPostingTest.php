@@ -199,7 +199,7 @@ class JobPostingTest extends TestCase
         $this->fakePage('structured');
         $this->postJson(route('jobs.read-link'), ['url' => self::LINK])->assertJsonPath('status', 'read');
 
-        $this->assertDatabaseHas('job_postings', ['id' => $job->id, 'archived_at' => null]);
+        $this->assertDatabaseCount('job_archives', 0);
     }
 
     public function test_a_visitor_can_do_nothing(): void

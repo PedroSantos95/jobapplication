@@ -41,4 +41,8 @@ return [
         'redirect' => '/auth/google/callback',
     ],
 
+    'itjobs' => [
+        'key' => env('ITJOBS_API_KEY'),
+    ],
+
 ];

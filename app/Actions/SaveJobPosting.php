@@ -6,6 +6,7 @@ use App\Enums\ContractType;
 use App\Enums\JobSource;
 use App\Enums\SalaryPeriod;
 use App\Enums\WorkMode;
+use App\Models\JobFeed;
 use App\Models\JobPosting;
 use App\Support\HtmlToText;
 use App\Support\JobLink;
@@ -55,7 +56,8 @@ class SaveJobPosting
         $data = $this->validate($data);
         $job = $this->save($source, $data);
 
-        if (! $job->wasRecentlyCreated) {
+        // What one person's import finds never changes a job of everybody.
+        if (! $job->wasRecentlyCreated && ! $job->isShared()) {
             $job->update($this->news($data));
         }
 
@@ -68,17 +70,7 @@ class SaveJobPosting
     private function save(JobSource $source, array $data): JobPosting
     {
         $link = isset($data['url']) ? JobLink::parse($data['url']) : null;
-
-        $values = [
-            ...$data,
-            'source' => $source,
-            'external_id' => $data['external_id'] ?? ($source === JobSource::LinkedIn ? $link?->linkedInJobId() : null),
-            'url' => $link?->url(),
-            'normalized_url' => $link?->normalized(),
-            'published_at' => $this->utc($data['published_at'] ?? null),
-            'expires_at' => $this->utc($data['expires_at'] ?? null),
-        ];
-
+        $values = $this->values($source, $data, $link);
         $existing = $this->find($source, $values['external_id'], $link);
 
         if ($existing !== null) {
@@ -93,15 +85,61 @@ class SaveJobPosting
         }
     }
 
+    /**
+     * Save a job of a feed, for everybody. A known one becomes what the source
+     * says now, without what it no longer says, and is open again if it was
+     * closed. Only ImportJobFeed calls this.
+     *
+     * @param  array<string, mixed>  $data  The fields in `rules()`
+     *
+     * @throws ValidationException
+     */
+    public function share(JobFeed $feed, string $externalId, array $data): JobPosting
+    {
+        $data = $this->validate([...$data, 'external_id' => $externalId]);
+        $link = isset($data['url']) ? JobLink::parse($data['url']) : null;
+
+        $job = $feed->jobs()->firstOrNew(['external_id' => $externalId]);
+        $job->fill([
+            ...array_fill_keys(array_keys(self::rules()), null),
+            ...$this->values($feed->source, $data, $link),
+            'closed_at' => null,
+        ])->save();
+
+        return $job;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function values(JobSource $source, array $data, ?JobLink $link): array
+    {
+        return [
+            ...$data,
+            'source' => $source,
+            'external_id' => $data['external_id'] ?? ($source === JobSource::LinkedIn ? $link?->linkedInJobId() : null),
+            'url' => $link?->url(),
+            'normalized_url' => $link?->normalized(),
+            'published_at' => $this->utc($data['published_at'] ?? null),
+            'expires_at' => $this->utc($data['expires_at'] ?? null),
+        ];
+    }
+
+    /**
+     * One of the current person's own jobs first, and then a shared one.
+     */
     public function find(JobSource $source, ?string $externalId, ?JobLink $link): ?JobPosting
     {
         $byId = $externalId === null ? null : JobPosting::query()
             ->where('source', $source)
             ->where('external_id', $externalId)
+            ->orderByRaw('user_id is null')
             ->first();
 
         return $byId ?? ($link === null ? null : JobPosting::query()
             ->where('normalized_url', $link->normalized())
+            ->orderByRaw('user_id is null')
             ->first());
     }
 

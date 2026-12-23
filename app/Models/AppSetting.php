@@ -55,6 +55,11 @@ class AppSetting extends Model
         });
     }
 
+    public static function lastChange(string $key): ?AppSettingChange
+    {
+        return AppSettingChange::query()->with('author')->where('key', $key)->latest('id')->first();
+    }
+
     /**
      * @return array<string, string>
      */

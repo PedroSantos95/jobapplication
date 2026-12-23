@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Archive,
     ArchiveRestore,
+    CircleOff,
     ClipboardList,
     ExternalLink,
     Sparkles,
@@ -104,6 +105,16 @@ function toggleArchived(): void {
             <Archive />
             <AlertDescription class="text-foreground">{{
                 t('jobs.archived_notice', { day: day(job.archived_at) ?? '' })
+            }}</AlertDescription>
+        </Alert>
+
+        <Alert v-if="job.closed_at" class="mb-6">
+            <CircleOff />
+            <AlertDescription class="text-foreground">{{
+                t('jobs.closed_notice', {
+                    source: t(`jobs.source.${job.source}`),
+                    day: day(job.closed_at) ?? '',
+                })
             }}</AlertDescription>
         </Alert>
 

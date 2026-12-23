@@ -8,6 +8,7 @@ import AssessDialog from '@/components/fit/AssessDialog.vue';
 import FitBadge from '@/components/fit/FitBadge.vue';
 import Heading from '@/components/Heading.vue';
 import JobDialog from '@/components/jobs/JobDialog.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -79,6 +80,7 @@ function summary(job: ListedJob): string {
     return [
         formatPlace(job),
         job.work_mode && t(`jobs.work_mode.${job.work_mode}`),
+        job.source === 'itjobs' && t('jobs.source.itjobs'),
         t('jobs.added_on', { day: formatDay(dayOf(job.added_at)) }),
     ]
         .filter(Boolean)
@@ -220,6 +222,12 @@ function summary(job: ListedJob): string {
                         :href="show(job.id)"
                         class="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
                         >{{ job.title }}</Link
+                    >
+                    <Badge
+                        v-if="job.closed_at"
+                        variant="secondary"
+                        class="ml-2"
+                        >{{ t('jobs.closed') }}</Badge
                     >
                     <p class="text-sm">{{ job.company }}</p>
                     <p class="mt-1 text-sm text-muted-foreground">

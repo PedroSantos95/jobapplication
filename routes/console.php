@@ -1,7 +1,10 @@
 <?php
 
+use App\Actions\ImportJobFeed;
+use App\Enums\JobSource;
 use App\Exceptions\UnreadableCv;
 use App\HelperTasks\HelperTaskQueue;
+use App\Models\JobFeed;
 use App\Models\User;
 use App\Support\CurrentUser;
 use App\Support\CvReader;
@@ -31,4 +34,9 @@ Artisan::command('career-import:read {path} {type}', function (CvReader $reader,
     $this->output->write(json_encode($answer, JSON_THROW_ON_ERROR), false, OutputInterface::OUTPUT_RAW);
 })->purpose('Take the text out of an uploaded CV')->setHidden();
 
+Artisan::command('jobs:import', function (ImportJobFeed $import) {
+    $import->handle(JobFeed::of(JobSource::ItJobs));
+})->purpose('Bring the shared jobs up to date, when it is time to');
+
 Schedule::command('helper-tasks:tidy')->everyMinute()->withoutOverlapping(10);
+Schedule::command('jobs:import')->everyMinute()->withoutOverlapping(JobFeed::MAX_MINUTES);

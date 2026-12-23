@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Avaliar adequação** says how well one or several jobs fit, with a score, the reasons and what is missing. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. The CV and the letter can be opened and downloaded as PDF files. With their Gmail connected, **Enviar por email** sends the approved version from their own address, after they confirm the recipient. Otherwise they send it themselves. The board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. While the LinkedIn integration is on, **Definições › LinkedIn** connects the person's LinkedIn account through a browser window on their computer and sets daily limits, and **Procurar no LinkedIn** in **Ofertas** saves searches and brings the jobs they find into the same list. Nothing applies there yet. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, next to the open jobs of ITJobs, which everybody shares, and archive the ones they are done with. **Avaliar adequação** says how well one or several jobs fit, with a score, the reasons and what is missing. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. The CV and the letter can be opened and downloaded as PDF files. With their Gmail connected, **Enviar por email** sends the approved version from their own address, after they confirm the recipient. Otherwise they send it themselves. The board in **Candidaturas** follows every application from preparation to the answer, with its history and notes. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. While the LinkedIn integration is on, **Definições › LinkedIn** connects the person's LinkedIn account through a browser window on their computer and sets daily limits, and **Procurar no LinkedIn** in **Ofertas** saves searches and brings the jobs they find into the same list. Nothing applies there yet. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
 
 ## Stack
 
@@ -37,9 +37,10 @@ Setup copies `stubs/local-settings.stub` to `.env`. Fill in these settings there
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `ALLOWED_EMAILS`                           | Emails that can register and sign in, separated by commas. While it is empty, nobody can. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in and sending from Gmail. Both are hidden while either is empty.             |
+| `ITJOBS_API_KEY`                           | Free key for the ITJobs import, asked for at https://www.itjobs.pt/api.                   |
 | `APP_URL`                                  | The address people open. Google sign-in returns to it.                                    |
 
-Open http://localhost:8000. Run `php artisan schedule:work` in another terminal to take back tasks of a helper that disappeared and to delete old task data. Local mail goes to `storage/logs/laravel.log`. Use `npm run dev` in a second terminal for live frontend updates. Keep your existing application key on subsequent installs. Use `composer install`, `npm ci`, `npm ci --prefix helper`, `php artisan migrate` and `npm run build` for updates.
+Open http://localhost:8000. Run `php artisan schedule:work` in another terminal to import jobs, to take back tasks of a helper that disappeared and to delete old task data. Local mail goes to `storage/logs/laravel.log`. Use `npm run dev` in a second terminal for live frontend updates. Keep your existing application key on subsequent installs. Use `composer install`, `npm ci`, `npm ci --prefix helper`, `php artisan migrate` and `npm run build` for updates.
 
 ### Google credentials
 
@@ -147,7 +148,7 @@ A `LinkedInSearch` is a search the person saved. `App\Actions\RunLinkedInSearch`
 To add a kind of record that belongs to a person:
 
 1. Give its table a `user_id` with `constrained()->cascadeOnDelete()` and extend `UserOwnedModel`. Queries and route binding then only see the signed-in person's records, so someone else's is a 404. New records get the user by themselves.
-2. Extend `UserOwnedPolicy`. The owner reads and writes.
+2. Extend `UserOwnedPolicy`. The owner reads and writes. Only `JobPosting` also has records that belong to nobody and that everybody reads.
 3. Put its routes in the `auth` and `verified` group in `routes/web.php`.
 4. Add a `user_id` condition to `exists` and `unique` validation rules. They do not use the model scope.
 5. Test reads and writes across users with `createTwoUsers()` from `tests/TestCase.php`.
@@ -190,6 +191,21 @@ A `JobPosting` is a job someone may apply to. `App\Actions\SaveJobPosting` is th
 - **Reading a link.** `JobPageReader` takes the `JobPosting` JSON-LD of a page to fill in the form. Nothing is saved until the person checks it. Without that data, the person pastes the text.
 - **Opening links given by people.** Only `PublicPageFetcher` does it. It accepts http and https on their usual ports, resolves the host, refuses it unless every address is public, connects to those same addresses, and repeats this for each redirect. It stops after 12 seconds or 3 MB. It uses IPv4 only and ignores any proxy setting.
 - **LinkedIn** links are saved and never opened by the server, not even through a redirect.
+
+### Shared jobs
+
+Jobs of a source that everybody uses, such as ITJobs, are saved once, without a `user_id` and with a `job_feed_id`. Everybody reads them and only their feed changes them. A job that a person adds stays theirs alone, even when it has the same link as a shared one. What each person does with a job, shared or not, is in their own records: `JobArchive`, `FitAssessment` and `Application`.
+
+A `JobFeed` is one source and its last run. An administrator turns it on in **Definições › Administração**, sees how the last run ended, and can ask for one now, which starts within a minute. It starts off, and needs its key and `php artisan schedule:work`. Turning it off leaves its jobs as they are.
+
+1. The schedule runs `jobs:import` every minute, and `App\Actions\ImportJobFeed` checks whether it is time: six hours after a good run, and after a failure one hour, doubling up to a day, or longer if the source asks. A lock keeps two runs apart.
+2. A `JobFeedReader` reads the whole source and returns a `JobFeedRead`: the jobs by external ID and the problem that stopped it, if any. `App\JobFeeds\ItJobs` waits one second between pages.
+3. Everything that was read is saved, new or changed, through `SaveJobPosting::share()`. A shared job becomes what the source says now, without what it no longer says. An offer without a title, company or description is skipped.
+4. Only after a read without any problem are the missing jobs marked with `closed_at`. They are never deleted, and open again if they come back. ITJobs counts as fully read only when the total stays the same and the number of different offers matches it, because a list that moves between two pages can hide an offer.
+
+ITJobs salaries are gross euros a year. Its times have no timezone and are read as times in Lisbon. The phone and email of the company are not kept. The documentation gives no limits and no terms for reusing the jobs, so ask ITJobs before opening the app to more people.
+
+To add a source, add a case to `JobSource`, write its `JobFeedReader` and return it in `JobFeed::reader()`.
 
 ### How well a job fits
 

@@ -10,6 +10,9 @@ ALLOWED_EMAILS=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# Free key from https://www.itjobs.pt/api. While it is empty, no jobs come from ITJobs.
+ITJOBS_API_KEY=
+
 DB_CONNECTION=sqlite
 SESSION_DRIVER=database
 CACHE_STORE=database
