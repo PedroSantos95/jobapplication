@@ -50,10 +50,12 @@ class ProposalReview
     {
         $this->waits = $proposal->parent_id !== null;
         $this->current = $this->waits ? null : $this->match($facts);
+        // A field that was added to the app after the proposal keeps its value.
+        $data = $proposal->data + ($this->current->data ?? []);
         $this->data = $this->current === null || $proposal->edited
-            ? $proposal->data
-            : $this->merge($this->current->data, $proposal->data);
-        $this->same = $this->current !== null && $this->current->data == $this->data;
+            ? $data
+            : $this->merge($this->current->data, $data);
+        $this->same = $this->current !== null && $this->filled($this->current->data) == $this->filled($this->data);
 
         $errors = Validator::make($this->data, $this->careerFactRules($proposal->kind, $this->data))->errors()->keys();
         $this->problems = array_values(array_unique(array_map(fn (string $key) => Str::before($key, '.'), $errors)));
@@ -90,7 +92,7 @@ class ProposalReview
                 && $fact->parent_id === $this->proposal->parent_fact_id
                 && $this->subject($fact->data) === $wanted)
             // The same role at the same company can appear twice.
-            ->sortByDesc(fn (CareerFact $fact) => ($fact->data == $this->proposal->data ? 2 : 0)
+            ->sortByDesc(fn (CareerFact $fact) => ($this->filled($fact->data) == $this->filled($this->proposal->data) ? 2 : 0)
                 + (($fact->data['start'] ?? null) === ($this->proposal->data['start'] ?? null) ? 1 : 0))
             ->first();
     }
@@ -116,6 +118,17 @@ class ProposalReview
         )), $fields);
 
         return in_array('', $parts, true) ? '' : implode('|', $parts);
+    }
+
+    /**
+     * Facts saved before a field was added to the app do not have it at all.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function filled(array $data): array
+    {
+        return array_filter($data, fn (mixed $value) => $value !== null);
     }
 
     /**

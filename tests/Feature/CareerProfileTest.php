@@ -16,7 +16,7 @@ class CareerProfileTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const array JOB = ['role' => 'Programadora', 'employer' => 'Empresa Exemplo', 'location' => 'Porto', 'start' => '2021-03', 'end' => '2023-08'];
+    private const array JOB = ['role' => 'Programadora', 'role_en' => 'Software Developer', 'employer' => 'Empresa Exemplo', 'location' => 'Porto', 'start' => '2021-03', 'end' => '2023-08'];
 
     private User $user;
 
@@ -40,10 +40,10 @@ class CareerProfileTest extends TestCase
             'contact' => ['contact', ['name' => 'Ana Exemplo', 'email' => 'ana@example.com', 'phone' => '+351 210 000 000', 'location' => 'Lisboa']],
             'summary' => ['summary', ['text' => 'Programadora com experiência em Laravel.']],
             'experience' => ['experience', self::JOB],
-            'education' => ['education', ['qualification' => 'Licenciatura', 'institution' => 'Universidade Exemplo', 'start' => '2017-09', 'end' => '2020-07', 'description' => null]],
+            'education' => ['education', ['qualification' => 'Licenciatura', 'qualification_en' => null, 'institution' => 'Universidade Exemplo', 'start' => '2017-09', 'end' => '2020-07', 'description' => null]],
             'skill' => ['skill', ['name' => 'PHP']],
             'language' => ['language', ['name' => 'Inglês', 'level' => 'C1']],
-            'certification' => ['certification', ['name' => 'Certificado Exemplo', 'issuer' => 'Entidade', 'issued' => '2025-01', 'expires' => '2028-01', 'url' => 'https://example.com/c']],
+            'certification' => ['certification', ['name' => 'Certificado Exemplo', 'name_en' => 'Example Certificate', 'issuer' => 'Entidade', 'issued' => '2025-01', 'expires' => '2028-01', 'url' => 'https://example.com/c']],
             'project' => ['project', ['name' => 'Projeto', 'description' => 'Uma descrição', 'start' => '2024-01', 'end' => null, 'url' => 'https://example.com/p']],
             'link' => ['link', ['label' => 'Portefólio', 'url' => 'https://example.com']],
             'preferences' => ['preferences', ['roles' => ['Programadora'], 'locations' => ['Porto', 'Lisboa'], 'work_arrangement' => 'remote', 'salary_amount' => 42000, 'salary_period' => 'year', 'notice_period_days' => 30, 'right_to_work_eu' => true]],
@@ -115,6 +115,7 @@ class CareerProfileTest extends TestCase
             'date as a list' => ['experience', [...self::JOB, 'start' => ['2021-01']], 'start', $month],
             'missing start' => ['experience', [...self::JOB, 'start' => null], 'start', 'O campo início é obrigatório.'],
             'missing employer' => ['experience', [...self::JOB, 'employer' => ' '], 'employer', 'O campo entidade empregadora é obrigatório.'],
+            'long English name' => ['experience', [...self::JOB, 'role_en' => str_repeat('a', 256)], 'role_en', 'O campo função em inglês não pode ter mais de 255 caracteres.'],
             'script link' => ['link', ['label' => 'A', 'url' => 'javascript:alert(1)'], 'url', 'O campo endereço tem de ser um URL válido.'],
             'salary without period' => ['preferences', ['salary_amount' => 1000], 'salary_period', 'Indique se o salário é por ano ou por mês.'],
             'unknown kind' => ['photo', [], 'kind', 'O valor escolhido para tipo não é válido.'],

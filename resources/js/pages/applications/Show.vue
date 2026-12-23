@@ -15,6 +15,7 @@ import ApplicationHistory from '@/components/applications/ApplicationHistory.vue
 import DraftChecks from '@/components/applications/DraftChecks.vue';
 import DraftCv from '@/components/applications/DraftCv.vue';
 import DraftEditor from '@/components/applications/DraftEditor.vue';
+import DraftFiles from '@/components/applications/DraftFiles.vue';
 import DraftMessage from '@/components/applications/DraftMessage.vue';
 import JobAdvert from '@/components/applications/JobAdvert.vue';
 import PartTabs from '@/components/applications/PartTabs.vue';
@@ -371,6 +372,14 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                     />
                 </div>
             </div>
+
+            <DraftFiles
+                v-if="!editing"
+                class="mt-6"
+                :application-id="application.id"
+                :version="draft.version"
+                :approved="approval?.version === draft.version"
+            />
 
             <ApprovalPanel
                 v-if="isLatest && !editing && application.editable"

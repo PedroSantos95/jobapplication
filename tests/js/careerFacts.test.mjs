@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    englishName,
     factDetails,
     formatPeriod,
     toFormValue,
@@ -65,4 +66,17 @@ await test('details leave out what is not set', () => {
         ),
         'válida até 03/2028',
     );
+});
+
+await test('the name in English is optional', () => {
+    assert.equal(
+        englishName(fact('experience', { role: 'A', role_en: 'B' })),
+        'B',
+    );
+    assert.equal(
+        englishName(fact('certification', { name: 'A', name_en: null })),
+        '',
+    );
+    // Written before there was one.
+    assert.equal(englishName(fact('education', { qualification: 'A' })), '');
 });

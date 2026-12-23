@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CareerFactKind;
+use App\Enums\DraftLanguage;
 use App\Support\CurrentUser;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -86,6 +87,32 @@ class CareerProfile extends UserOwnedModel
             'links' => $all(CareerFactKind::Link),
             'preferences' => $all(CareerFactKind::Preferences)[0] ?? null,
         ];
+    }
+
+    /**
+     * The same for documents in one language. In English the names the person
+     * gave in English take the place of the originals, and an empty one leaves
+     * the original. The English fields themselves are never part of it.
+     *
+     * @return array<string, mixed>
+     */
+    public function confirmedDataIn(DraftLanguage $language): array
+    {
+        $data = $this->confirmedData();
+
+        foreach (['experiences' => 'role', 'education' => 'qualification', 'certifications' => 'name'] as $list => $field) {
+            foreach ($data[$list] as &$fact) {
+                if ($language === DraftLanguage::English) {
+                    $fact[$field] = $fact["{$field}_en"] ?? $fact[$field];
+                }
+
+                unset($fact["{$field}_en"]);
+            }
+
+            unset($fact);
+        }
+
+        return $data;
     }
 
     /**

@@ -14,11 +14,12 @@ use Illuminate\Support\Facades\DB;
  * The only place that records, removes and checks the person's approval.
  *
  * Whatever sends an application calls approvedDraft() at the moment of
- * sending, and sends exactly the version it returns.
+ * sending, and sends exactly the version it returns, with its files from
+ * ApplicationFiles::forApproved().
  */
 class ApplicationApprovals
 {
-    public function __construct(private ApplicationStatus $status) {}
+    public function __construct(private ApplicationStatus $status, private ApplicationFiles $files) {}
 
     /**
      * The version that may be sent, or null. It is the newest one, and its
@@ -64,6 +65,8 @@ class ApplicationApprovals
                 'content_hash' => $latest->contentHash(),
                 'approved_at' => now(),
             ]);
+            // Together with the approval, so there is never one without files.
+            $this->files->forApproved($latest);
             $this->status->move($application, ApplicationState::Approved);
         });
     }

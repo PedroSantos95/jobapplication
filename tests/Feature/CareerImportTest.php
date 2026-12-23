@@ -307,6 +307,59 @@ class CareerImportTest extends TestCase
         $this->assertCount(3, $this->facts('achievement', 'text'));
     }
 
+    public function test_an_import_never_writes_or_loses_the_english_names(): void
+    {
+        // The first one was saved before the English names existed.
+        $old = $this->addFact('certification', ['name' => 'Curso Antigo', 'issuer' => 'Escola', 'issued' => null, 'expires' => null, 'url' => null]);
+        $degree = $this->addFact('education', ['qualification' => 'Licenciatura em Informática', 'qualification_en' => 'BSc in Computer Science', 'institution' => 'Universidade Exemplo', 'start' => null, 'end' => null, 'description' => null]);
+        $this->read(CvFiles::answer(['certifications' => [
+            ['name' => 'Curso Antigo', 'issuer' => 'Escola', 'issued' => null, 'expires' => null, 'url' => null, 'quote' => ''],
+        ]]));
+
+        foreach (CareerProposal::query()->get() as $proposal) {
+            $this->assertSame([], array_filter($proposal->data, fn (mixed $value, string $field) => str_ends_with($field, '_en') && $value !== null, ARRAY_FILTER_USE_BOTH));
+        }
+        $this->assertTrue($this->shown(null, 'certification')['same']);
+        $this->accept($this->proposal('certification'));
+        $this->assertNull($old->refresh()->data['name_en']);
+
+        $this->accept($this->proposal('education'), 'replace');
+        $this->assertSame(['2014-09', 'BSc in Computer Science'], [$degree->refresh()->data['start'], $degree->data['qualification_en']]);
+
+        // The person can write one while correcting a proposal.
+        $job = $this->proposal('experience', 'Programadora sénior', 'role');
+        $this->put(route('career-proposals.update', $job), [...$job->data, 'role_en' => 'Senior Developer'])->assertSessionHasNoErrors();
+        $this->accept($job);
+        $this->assertSame(['Senior Developer'], $this->facts('experience', 'role_en'));
+    }
+
+    public function test_an_answer_with_an_english_name_is_refused(): void
+    {
+        $answer = CvFiles::answer();
+        $answer['experiences'][0]['role_en'] = 'Made up';
+        $this->upload(CvFiles::pdf('simple'));
+
+        $this->finish($answer)->assertUnprocessable();
+        $this->assertDatabaseCount('career_proposals', 0);
+    }
+
+    public function test_a_proposal_from_before_the_english_names_keeps_the_one_in_the_profile(): void
+    {
+        $degree = $this->addFact('education', ['qualification' => 'Licenciatura em Informática', 'qualification_en' => 'BSc in Computer Science', 'institution' => 'Universidade Exemplo', 'start' => null, 'end' => null, 'description' => null]);
+        $this->read(CvFiles::answer());
+        $proposal = $this->proposal('education');
+        $data = $proposal->data;
+        unset($data['qualification_en']);
+
+        foreach ([false, true] as $edited) {
+            $proposal->update(['data' => $data, 'edited' => $edited]);
+            $this->assertSame('BSc in Computer Science', $this->shown(null, 'education')['data']['qualification_en']);
+        }
+
+        $this->accept($proposal, 'replace');
+        $this->assertSame('BSc in Computer Science', $degree->refresh()->data['qualification_en']);
+    }
+
     public function test_a_different_fact_can_be_added_apart(): void
     {
         $job = $this->addFact('experience', ['role' => 'Programadora sénior', 'employer' => 'Empresa Um', 'location' => null, 'start' => '2015-01', 'end' => '2016-01']);

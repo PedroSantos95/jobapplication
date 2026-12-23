@@ -35,6 +35,7 @@ trait CareerFactValidationRules
             ],
             CareerFactKind::Experience => [
                 'role' => $text,
+                'role_en' => $optionalText,
                 'employer' => $text,
                 'location' => $optionalText,
                 'start' => ['required', $this->monthRule(past: true)],
@@ -42,6 +43,7 @@ trait CareerFactValidationRules
             ],
             CareerFactKind::Education => [
                 'qualification' => $text,
+                'qualification_en' => $optionalText,
                 'institution' => $text,
                 'start' => ['nullable', $this->monthRule()],
                 'end' => ['nullable', $this->monthRule(from: $input['start'] ?? null)],
@@ -56,6 +58,7 @@ trait CareerFactValidationRules
             ],
             CareerFactKind::Certification => [
                 'name' => $text,
+                'name_en' => $optionalText,
                 'issuer' => $optionalText,
                 'issued' => ['nullable', $this->monthRule(past: true)],
                 'expires' => ['nullable', $this->monthRule(from: $input['issued'] ?? null)],

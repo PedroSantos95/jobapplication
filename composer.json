@@ -10,6 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.4.10",
+        "dompdf/dompdf": "3.1.6",
         "inertiajs/inertia-laravel": "^3.0",
         "laravel/fortify": "^1.45.0",
         "laravel/framework": "^13.17",
@@ -28,7 +29,8 @@
         "laravel/sail": "^1.53",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.9.3",
-        "phpunit/phpunit": "^12.5.23"
+        "phpunit/phpunit": "^12.5.23",
+        "smalot/pdfparser": "2.15.0"
     },
     "autoload": {
         "psr-4": {

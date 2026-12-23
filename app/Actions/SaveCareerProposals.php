@@ -86,7 +86,8 @@ class SaveCareerProposals
     }
 
     /**
-     * Every field of the kind, null when the CV does not have it.
+     * Every field of the kind, null when the CV does not have it. Only the
+     * person writes the English names.
      *
      * @param  array<string, mixed>  $item
      * @return array<string, mixed>
@@ -97,7 +98,7 @@ class SaveCareerProposals
 
         foreach (array_keys($this->careerFactRules($kind, [])) as $field) {
             if (! str_contains($field, '.')) {
-                $data[$field] = $this->tidy($item[$field] ?? null);
+                $data[$field] = str_ends_with($field, '_en') ? null : $this->tidy($item[$field] ?? null);
             }
         }
 

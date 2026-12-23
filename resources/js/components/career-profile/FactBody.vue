@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { factDetails, factRows, factTitle } from '@/lib/careerFacts';
+import {
+    englishName,
+    factDetails,
+    factRows,
+    factTitle,
+} from '@/lib/careerFacts';
 import type { CareerFact } from '@/lib/careerFacts';
 import { t } from '@/lib/i18n';
 
@@ -42,6 +47,9 @@ const details = computed(() => factDetails(props.fact));
     </p>
     <template v-else>
         <p class="text-sm font-medium">{{ factTitle(fact) }}</p>
+        <p v-if="englishName(fact)" class="text-sm text-muted-foreground">
+            {{ t('career_profile.in_english', { name: englishName(fact) }) }}
+        </p>
         <p v-if="details" class="text-sm text-muted-foreground">
             {{ details }}
         </p>

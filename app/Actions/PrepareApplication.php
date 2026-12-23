@@ -128,7 +128,7 @@ class PrepareApplication
     private function addTask(Application $application, DraftLanguage $language, ?string $request): HelperTask
     {
         $previous = $request === null ? null : $application->drafts()->first();
-        $profile = CareerProfile::current()->confirmedData();
+        $profile = CareerProfile::current()->confirmedDataIn($language);
 
         return $this->queue->add(TailorApplication::NAME, [
             'application_id' => $application->id,

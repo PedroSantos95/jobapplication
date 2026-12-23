@@ -147,6 +147,12 @@ export const factFields: Record<CareerFactKind, FactField[]> = {
             required: true,
         },
         {
+            name: 'role_en',
+            label: t('career_profile.field.role_en'),
+            type: 'text',
+            help: t('career_profile.help.english'),
+        },
+        {
             name: 'employer',
             label: t('career_profile.field.employer'),
             type: 'text',
@@ -163,6 +169,12 @@ export const factFields: Record<CareerFactKind, FactField[]> = {
             label: t('career_profile.field.qualification'),
             type: 'text',
             required: true,
+        },
+        {
+            name: 'qualification_en',
+            label: t('career_profile.field.qualification_en'),
+            type: 'text',
+            help: t('career_profile.help.english'),
         },
         {
             name: 'institution',
@@ -187,6 +199,12 @@ export const factFields: Record<CareerFactKind, FactField[]> = {
     ],
     certification: [
         name,
+        {
+            name: 'name_en',
+            label: t('career_profile.field.name_en'),
+            type: 'text',
+            help: t('career_profile.help.english'),
+        },
         {
             name: 'issuer',
             label: t('career_profile.field.issuer'),
@@ -323,6 +341,13 @@ export function factTitle(fact: Pick<CareerFact, 'data'>): string {
     const { role, qualification, name, label, text } = fact.data;
 
     return toFormValue(role ?? qualification ?? name ?? label ?? text);
+}
+
+/** The name for documents in English, when the person gave one. */
+export function englishName(fact: Pick<CareerFact, 'data'>): string {
+    const { role_en, qualification_en, name_en } = fact.data;
+
+    return toFormValue(role_en ?? qualification_en ?? name_en);
 }
 
 /** The second line of a fact in a list. */

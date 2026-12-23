@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\ApplicationFileController;
 use App\Http\Controllers\ApplicationStatusController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
@@ -52,6 +53,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('correction', 'correct')->name('correct');
         Route::post('notes', 'note')->name('note');
     });
+    Route::get('applications/{application}/versions/{version}/{document}', [ApplicationFileController::class, 'show'])
+        ->whereNumber(['application', 'version'])->middleware('throttle:60,1,application-files')->name('applications.file');
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
     Route::prefix('career-profile/facts')->name('career-facts.')->controller(CareerFactController::class)->group(function () {
         Route::post('/', 'store')->name('store');
