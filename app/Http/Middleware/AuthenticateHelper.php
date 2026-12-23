@@ -29,6 +29,10 @@ class AuthenticateHelper
 
         $request->attributes->set('helper', $helper);
 
-        return $this->currentUser->run($helper->user, fn () => $next($request));
+        return $this->currentUser->run($helper->user, function () use ($helper, $request, $next): Response {
+            $helper->seen($request->header('X-Helper-Version'));
+
+            return $next($request);
+        });
     }
 }

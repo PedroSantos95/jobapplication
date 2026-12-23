@@ -1,13 +1,17 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
     "name": "candidaturas-helper",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "private": true,
     "type": "module",
     "scripts": {
+        "start": "node src/main.ts",
         "check": "npm run types:check && npm test",
         "types:check": "tsc --noEmit",
         "test": "node --test \"tests/**/*.test.ts\""
+    },
+    "dependencies": {
+        "@napi-rs/keyring": "2.1.2"
     },
     "devDependencies": {
         "@types/node": "^24.19.5",

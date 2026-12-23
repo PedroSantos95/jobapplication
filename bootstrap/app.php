@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Helper\LinkController;
 use App\Http\Middleware\AuthenticateHelper;
 use App\Http\Middleware\EnsureEmailIsAllowed;
 use App\Http\Middleware\HandleAppearance;
@@ -23,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->prefix('api/helper/v1')
                 ->name('helper-api.')
                 ->group(__DIR__.'/../routes/helper.php');
+
+            // No token yet. The prefix keeps this limit apart from the one above.
+            Route::post('api/helper/v1/link', LinkController::class)
+                ->middleware('throttle:10,1,helper-link')
+                ->name('helper-api.link');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

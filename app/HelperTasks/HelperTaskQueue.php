@@ -246,6 +246,18 @@ class HelperTaskQueue
     }
 
     /**
+     * Take back what a helper is doing, because the person removes it.
+     */
+    public function releaseHeldBy(Helper $helper): void
+    {
+        HelperTask::query()
+            ->where('state', HelperTaskState::Running)
+            ->where('helper_id', $helper->id)
+            ->get()
+            ->each(fn (HelperTask $task) => $this->giveUp($task, HelperTaskState::Queued, 'helper_removed'));
+    }
+
+    /**
      * Cancel the queued tasks of every type that is switched off.
      */
     public function cancelNotAllowed(): void

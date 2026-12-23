@@ -1,0 +1,209 @@
+import type { Link } from './link.ts';
+
+/** `contracts/README.md` describes the API. */
+export type Task = {
+    id: string;
+    type: string;
+    version: number;
+    attempt: number;
+    input: Record<string, unknown>;
+    lease_seconds: number;
+};
+
+export type StopState = 'queued' | 'failed' | 'waiting_for_user';
+
+/** 401: the person removed this helper. */
+export class UnlinkedError extends Error {}
+
+/** 403: the person may no longer use the app. */
+export class ForbiddenError extends Error {}
+
+/** 409 or 404: this helper does not hold the task. Stop working on it. */
+export class NotHeldError extends Error {}
+
+/** The code to link is unknown, used or too old. */
+export class InvalidCodeError extends Error {}
+
+/** No usable answer. Nothing changed, so the same request can go again. */
+export class UnreachableError extends Error {
+    readonly retryAfterMs: number;
+
+    constructor(retryAfterMs = 0) {
+        super('The web app did not answer as expected.');
+        this.retryAfterMs = retryAfterMs;
+    }
+}
+
+const TIMEOUT_MS = 15_000;
+
+/** Swap a code for the token of a new helper. */
+export async function linkComputer(
+    server: string,
+    body: { code: string; name: string; version: string },
+): Promise<Link> {
+    const response = await post(server, 'link', body);
+
+    if (response.status === 422) {
+        throw new InvalidCodeError();
+    }
+
+    const { token } = (await readAnswer(response)) as { token?: unknown };
+
+    if (typeof token !== 'string' || token === '') {
+        throw new UnreachableError();
+    }
+
+    return { server, token };
+}
+
+export class HelperApi {
+    private readonly link: Link;
+    private readonly version: string;
+
+    constructor(link: Link, version: string) {
+        this.link = link;
+        this.version = version;
+    }
+
+    async next(
+        capabilities: string[],
+        versions: Record<string, number[]>,
+        signal?: AbortSignal,
+    ): Promise<Task | null> {
+        const answer = await this.send(
+            'tasks/next',
+            { capabilities, versions },
+            signal,
+        );
+
+        return (answer as { task: Task | null }).task;
+    }
+
+    /** Returns for how many seconds the task is held from now on. */
+    async renew(task: Task, signal?: AbortSignal): Promise<number> {
+        const answer = await this.send(
+            `tasks/${task.id}/renew`,
+            { attempt: task.attempt },
+            signal,
+        );
+
+        return (answer as { lease_seconds: number }).lease_seconds;
+    }
+
+    /** False when the web app refused the result, which fails the task. */
+    async complete(
+        task: Task,
+        result: unknown,
+        signal?: AbortSignal,
+    ): Promise<boolean> {
+        const response = await this.request(
+            `tasks/${task.id}/result`,
+            { attempt: task.attempt, result },
+            signal,
+        );
+
+        if (response.status === 422) {
+            return false;
+        }
+
+        await readAnswer(response);
+
+        return true;
+    }
+
+    async stop(
+        task: Task,
+        state: StopState,
+        errorCode: string,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        await this.send(
+            `tasks/${task.id}/stop`,
+            { attempt: task.attempt, state, error_code: errorCode },
+            signal,
+        );
+    }
+
+    private async send(
+        path: string,
+        body: object,
+        signal?: AbortSignal,
+    ): Promise<object> {
+        return readAnswer(await this.request(path, body, signal));
+    }
+
+    private request(
+        path: string,
+        body: object,
+        signal?: AbortSignal,
+    ): Promise<Response> {
+        return post(
+            this.link.server,
+            path,
+            body,
+            {
+                Authorization: `Bearer ${this.link.token}`,
+                'X-Helper-Version': this.version,
+            },
+            signal,
+        );
+    }
+}
+
+async function post(
+    server: string,
+    path: string,
+    body: object,
+    headers: Record<string, string> = {},
+    signal?: AbortSignal,
+): Promise<Response> {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+
+    try {
+        return await fetch(`${server}/api/helper/v1/${path}`, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                ...headers,
+            },
+            body: JSON.stringify(body),
+            // The token and the results only go to the address that was linked.
+            redirect: 'error',
+            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+    } catch {
+        signal?.throwIfAborted();
+
+        throw new UnreachableError();
+    }
+}
+
+async function readAnswer(response: Response): Promise<object> {
+    if (response.ok) {
+        const answer: unknown = await response.json().catch(() => null);
+
+        if (typeof answer === 'object' && answer !== null) {
+            return answer;
+        }
+
+        throw new UnreachableError();
+    }
+
+    await response.body?.cancel();
+
+    switch (response.status) {
+        case 401:
+            throw new UnlinkedError();
+        case 403:
+            throw new ForbiddenError();
+        case 404:
+        case 409:
+            throw new NotHeldError();
+        default: {
+            const seconds = Number(response.headers.get('Retry-After'));
+
+            throw new UnreachableError(seconds > 0 ? seconds * 1000 : 0);
+        }
+    }
+}

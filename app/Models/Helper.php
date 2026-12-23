@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Scopes\OwnerScope;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Support\Str;
@@ -14,22 +15,30 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property string $name
  * @property string $token_hash
+ * @property string|null $version The last one it reported.
+ * @property CarbonImmutable|null $last_seen_at
  */
-#[Fillable(['name'])]
+#[Fillable(['name', 'version'])]
 #[Hidden(['token_hash'])]
 class Helper extends UserOwnedModel
 {
+    public const string VERSION_PATTERN = '/^\d+\.\d+\.\d+[a-z0-9.+-]*$/Di';
+
+    /** A busy helper asks often, and nobody needs more precision than this. */
+    private const int SEEN_PRECISION_SECONDS = 15;
+
     /**
      * Link a helper to the current person. The token is only known now: the
      * database keeps its hash.
      *
      * @return array{self, string}
      */
-    public static function link(string $name): array
+    public static function link(string $name, ?string $version = null): array
     {
         $token = Str::random(64);
-        $helper = new self(['name' => $name]);
+        $helper = new self(['name' => $name, 'version' => $version]);
         $helper->token_hash = self::hash($token);
+        $helper->last_seen_at = now();
         $helper->save();
 
         return [$helper, $token];
@@ -46,6 +55,31 @@ class Helper extends UserOwnedModel
             ->with('user')
             ->where('token_hash', self::hash($token))
             ->first();
+    }
+
+    /**
+     * Note that the helper made a request. A version that is missing or makes
+     * no sense leaves the last one in place.
+     */
+    public function seen(?string $version): void
+    {
+        if ($version !== null && strlen($version) <= 32 && preg_match(self::VERSION_PATTERN, $version) === 1) {
+            $this->version = $version;
+        }
+
+        if ($this->last_seen_at === null || $this->last_seen_at->lte(now()->subSeconds(self::SEEN_PRECISION_SECONDS))) {
+            $this->last_seen_at = now();
+        }
+
+        $this->save();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['last_seen_at' => 'datetime'];
     }
 
     private static function hash(string $token): string

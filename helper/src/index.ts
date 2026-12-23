@@ -1,4 +1,4 @@
 import manifest from '../package.json' with { type: 'json' };
 
-/** The helper has no behaviour yet. Later issues build it from here. */
+/** Sent with every request, and shown beside the computer in the web app. */
 export const helperVersion: string = manifest.version;

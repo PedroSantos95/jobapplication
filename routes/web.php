@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
 use App\Http\Controllers\CareerProfileController;
+use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
 use Illuminate\Support\Facades\Auth;
@@ -40,6 +41,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{fact}', 'destroy')->name('destroy');
     });
     Route::inertia('settings', 'settings/Index')->name('settings.index');
+    Route::prefix('settings/helper')->name('helpers.')->controller(HelperController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('code', 'storeCode')->middleware('throttle:20,1,helper-code')->name('code');
+        Route::post('check', 'check')->name('check');
+        Route::delete('{helper}', 'destroy')->whereNumber('helper')->name('destroy');
+    });
     Route::prefix('settings/helper/tasks')->name('helper-tasks.')->controller(HelperTaskController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('{task}/retry', 'retry')->name('retry');

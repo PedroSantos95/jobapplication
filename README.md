@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Definições** leads to the account and to the tasks of the desktop helper. **Candidaturas** is beside it and empty for now. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The server side of the desktop helper is ready: a task queue, its API and the shared contract. The helper itself is still an empty package, so nothing picks tasks up yet.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. **Candidaturas** is beside it and empty for now. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. The only task so far is a test, **Testar a IA** in **Definições › Ajudante**.
 
 ## Stack
 
@@ -42,6 +42,22 @@ Open http://localhost:8000. Run `php artisan schedule:work` in another terminal 
 ### Google credentials
 
 In the Google Cloud console, create an OAuth client of type "Web application" and add `<APP_URL>/auth/google/callback` as an authorized redirect URI, for example `http://localhost:8000/auth/google/callback`. The consent screen needs only the `openid`, `email` and `profile` scopes.
+
+## Start the helper
+
+The helper needs Windows, Node 24 and [Claude Code](https://code.claude.com/docs/en/setup), signed in with the person's own plan. In **Definições › Ajudante**, choose **Ligar computador** and run the command it shows, from the repository root. It asks for the code on the page:
+
+```sh
+node helper/src/main.ts link http://localhost:8000
+```
+
+Then start it, and stop it with Ctrl+C:
+
+```sh
+node helper/src/main.ts
+```
+
+The address must use HTTPS unless it is `localhost`, `127.0.0.1` or `[::1]`.
 
 ## Who can enter
 
@@ -107,8 +123,23 @@ To add a kind of task:
 - **Leases.** A helper holds a task for two minutes and renews it. When it disappears, the task returns to the queue, up to three attempts. The numbers are in `config/helper.php`.
 - **Submitting.** A browser task asks before it submits anything. From then on it is never retried by itself: it waits for the person, who must confirm before repeating it.
 - **Personal data.** Inputs and results are encrypted with the application key, stay out of the logs, and are deleted 14 days after the last change. A task without its input cannot be retried. An action that needs a result for longer keeps its own copy.
-- **Tokens.** `Helper::link()` creates a helper and returns its token, which only opens the helper API. Only the hash is stored. The allow list applies to helpers too.
+- **Linking.** `HelperLinkCode::issue()` gives the person a code that works once, for ten minutes. The helper swaps it for a token, which `Helper::link()` creates and which only opens the helper API. Only hashes are stored. The allow list applies to helpers too. Removing a computer ends its access and puts what it was doing back in the queue.
 - **Executor.** Always `helper`. `server` is reserved for AI included in the product.
+
+## Desktop helper
+
+`helper/src/main.ts` holds the commands, `worker.ts` takes and runs tasks, `api.ts` talks to the web app and `ai/` holds the AI. Its copy is in `helper/lang/pt_PT.json`.
+
+To teach it a new AI task, add the type and version to `helper/src/tasks.ts`. The function gets the input and returns a prompt: `instructions` for what to do, and `data` for every text that came from outside, such as a job advert. `buildPrompt()` marks that text as untrusted.
+
+- **Providers.** `AiProvider` is the interface. `ClaudeCode` runs the unmodified `claude` program in print mode, in an empty folder, without tools, settings, memory, hooks or MCP servers. The prompt goes through standard input, so it is not in the list of processes.
+- **Credentials.** The helper only asks `claude auth status` whether it is signed in, and can start `claude auth login`. It removes API keys and other Claude settings from the environment, so the work always uses the person's own sign-in.
+- **Its own token** is in Windows Credential Manager, as `candidaturas-helper`.
+- **Problems.** Each kind has a code, listed in `contracts/README.md`, and a text in the web app. After a plan limit it leaves AI tasks in the queue for five minutes. After losing the sign-in it checks every minute.
+- **Stopping.** Ctrl+C ends Claude and gives the task back. If the helper is killed, the task returns to the queue when its lease ends.
+- **The log** has task IDs and codes, never inputs, answers or what Claude printed.
+
+Tests use `helper/tests/fixtures/fake-claude.ts` and never the real program.
 
 ## Text and dates
 

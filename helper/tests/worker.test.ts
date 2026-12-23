@@ -1,0 +1,264 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { TestContext } from 'node:test';
+import { ClaudeCode } from '../src/ai/claude.ts';
+import { HelperApi } from '../src/api.ts';
+import type { Task } from '../src/api.ts';
+import { Worker } from '../src/worker.ts';
+import { fakeClaude, isRunning, until } from './fixtures/helpers.ts';
+import { fakeWebApp, timing, TOKEN } from './fixtures/web-app.ts';
+
+function task(id: string, lease = 60): Task {
+    return {
+        id,
+        type: 'ai_check',
+        version: 1,
+        attempt: 1,
+        input: { prompt: 'segredo-do-pedido' },
+        lease_seconds: lease,
+    };
+}
+
+async function startWorker(
+    context: TestContext,
+    mode: string,
+    tasks: Task[],
+    options: {
+        timeoutMs?: number;
+        pauses?: Partial<typeof timing.pauseMs>;
+    } = {},
+) {
+    const app = await fakeWebApp(context, tasks);
+    const claude = fakeClaude(context, mode);
+    const stop = new AbortController();
+    const log: string[] = [];
+    const running = new Worker(
+        new HelperApi({ server: app.address, token: TOKEN }, '0.1.0'),
+        new ClaudeCode(() => claude.command, options.timeoutMs),
+        stop.signal,
+        (message) => log.push(message),
+        { ...timing, pauseMs: { ...timing.pauseMs, ...options.pauses } },
+    ).run();
+    const settled = running.catch(() => undefined);
+    context.after(async () => {
+        stop.abort();
+        await settled;
+    });
+
+    return { app, claude, log, running, stop };
+}
+
+await test('a task is taken, answered and finished', async (context) => {
+    const { app, log } = await startWorker(context, 'good', [task('a')]);
+    await until(() => app.of('result').length === 1, 'the result');
+
+    assert.deepEqual(app.requests[0], {
+        path: '/api/helper/v1/tasks/next',
+        body: { capabilities: ['ai'], versions: { ai_check: [1] } },
+        token: `Bearer ${TOKEN}`,
+    });
+    assert.deepEqual(app.of('result')[0]!.body, {
+        attempt: 1,
+        result: { answer: 'Tudo pronto.' },
+    });
+    await until(() => log.length === 2, 'the log');
+    assert.doesNotMatch(log.join('\n'), /segredo|pronto/);
+});
+
+for (const [mode, state, code] of [
+    ['limit', 'waiting_for_user', 'ai_limit'],
+    ['signed-out', 'waiting_for_user', 'ai_signed_out'],
+    ['no-shape', 'failed', 'invalid_result'],
+    ['hang', 'failed', 'ai_timeout'],
+    ['busy', 'queued', 'ai_error'],
+] as const) {
+    await test(`"${mode}" stops the task as ${state} with ${code}`, async (context) => {
+        const { app, log } = await startWorker(context, mode, [task('a')], {
+            timeoutMs: 3000,
+        });
+        await until(() => app.of('stop').length === 1, 'the stop');
+
+        assert.deepEqual(app.of('stop')[0]!.body, {
+            attempt: 1,
+            state,
+            error_code: code,
+        });
+        assert.equal(app.of('result').length, 0);
+        assert.doesNotMatch(log.join('\n'), /segredo/);
+    });
+}
+
+await test('a result the web app refuses does not stop the helper', async (context) => {
+    const { app } = await startWorker(context, 'wrong-shape', [
+        task('a'),
+        task('b'),
+    ]);
+    app.answers['result'] = () => ({ status: 422, body: { state: 'failed' } });
+
+    await until(() => app.of('result').length === 2, 'both results');
+    assert.equal(app.of('stop').length, 0);
+});
+
+await test('after a limit the other tasks wait in the queue', async (context) => {
+    const { app } = await startWorker(context, 'limit', [task('a')]);
+    await until(() => app.of('stop').length === 1, 'the stop');
+    const before = app.of('next').length;
+    await until(() => app.of('next').length > before + 1, 'more requests');
+
+    for (const request of app.of('next').slice(before)) {
+        assert.deepEqual(request.body['capabilities'], []);
+    }
+});
+
+await test('after signing in again it takes tasks without a restart', async (context) => {
+    const { app, claude } = await startWorker(
+        context,
+        'signed-out',
+        [task('a')],
+        { pauses: { ai_signed_out: 50 } },
+    );
+    await until(
+        () =>
+            app
+                .of('next')
+                .some(({ body }) => String(body['capabilities']) === ''),
+        'the pause',
+    );
+    claude.mode('good');
+    const before = app.of('next').length;
+
+    await until(
+        () =>
+            app
+                .of('next')
+                .slice(before)
+                .some(({ body }) => String(body['capabilities']) === 'ai'),
+        'the AI to be back',
+    );
+});
+
+await test('stopping the helper ends Claude and gives the task back', async (context) => {
+    const { app, claude, running, stop } = await startWorker(context, 'hang', [
+        task('a'),
+    ]);
+    await until(() => claude.calls().length === 1, 'Claude to start');
+
+    stop.abort();
+    await running;
+
+    assert.equal(isRunning(claude.calls()[0]!.pid), false);
+    assert.deepEqual(app.of('stop')[0]!.body, {
+        attempt: 1,
+        state: 'queued',
+        error_code: 'helper_stopped',
+    });
+});
+
+await test('a task taken away ends Claude and nothing is sent', async (context) => {
+    const { app, claude, log } = await startWorker(context, 'hang', [
+        task('a', 1),
+    ]);
+    await until(() => claude.calls().length === 1, 'Claude to start');
+    app.answers['renew'] = () => ({ status: 409 });
+
+    await until(() => log.length === 2, 'the task to be dropped');
+    assert.equal(isRunning(claude.calls()[0]!.pid), false);
+    assert.equal(app.of('stop').length, 0);
+    assert.equal(app.of('result').length, 0);
+
+    const before = app.of('next').length;
+    await until(() => app.of('next').length > before, 'the helper to go on');
+});
+
+await test('a long task is renewed before its lease ends', async (context) => {
+    const { app, claude, running, stop } = await startWorker(context, 'hang', [
+        task('a', 1),
+    ]);
+
+    await until(() => app.of('renew').length >= 4, 'renewals');
+    assert.deepEqual(app.of('renew')[0]!.body, { attempt: 1 });
+    assert.equal(isRunning(claude.calls()[0]!.pid), true);
+
+    // Before the fake web app closes, so the task can be given back.
+    stop.abort();
+    await running;
+});
+
+await test('without the web app for a whole lease the task is dropped', async (context) => {
+    const { app, claude, log } = await startWorker(context, 'hang', [
+        task('a', 1),
+    ]);
+    app.answers['renew'] = () => ({ status: 503 });
+
+    await until(() => log.length === 2, 'the task to be dropped');
+    assert.ok(claude.calls().every(({ pid }) => !isRunning(pid)));
+});
+
+await test('a result is sent again until the web app answers', async (context) => {
+    let failures = 2;
+    const { app, log } = await startWorker(context, 'good', [task('a')]);
+    app.answers['result'] = () =>
+        failures-- > 0 ? { status: 503 } : { status: 200, body: {} };
+
+    await until(() => log.length === 2, 'the end');
+    assert.equal(app.of('result').length, 3);
+    assert.equal(app.of('stop').length, 0);
+});
+
+await test('the wait grows while there is nothing to do', async (context) => {
+    const app = await fakeWebApp(context);
+    const stop = new AbortController();
+    const at: number[] = [];
+    app.answers['next'] = () => {
+        at.push(performance.now());
+
+        return { status: 200, body: { task: null } };
+    };
+    const claude = fakeClaude(context, 'good');
+    const running = new Worker(
+        new HelperApi({ server: app.address, token: TOKEN }, '0.1.0'),
+        new ClaudeCode(() => claude.command),
+        stop.signal,
+        () => undefined,
+        { ...timing, pollMinMs: 100, pollMaxMs: 400 },
+    ).run();
+    await until(() => at.length === 6, 'six requests');
+    stop.abort();
+    await running;
+
+    // 100, 150, 225, 337, 400
+    assert.ok(at[5]! - at[4]! > (at[1]! - at[0]!) * 2);
+});
+
+await test('losing the connection is said once and the helper goes on', async (context) => {
+    const { app, log } = await startWorker(context, 'good', []);
+    app.answers['next'] = () => ({ status: 503 });
+    await until(() => app.of('next').length > 4, 'some requests');
+    app.answers['next'] = () => ({ status: 200, body: { task: null } });
+
+    await until(() => log.length === 2, 'the connection to be back');
+});
+
+await test('the token does not follow a redirect', async (context) => {
+    const elsewhere = await fakeWebApp(context);
+    const app = await fakeWebApp(context);
+    app.answers['next'] = () => ({
+        status: 307,
+        headers: { Location: `${elsewhere.address}/api/helper/v1/tasks/next` },
+    });
+    const api = new HelperApi({ server: app.address, token: TOKEN }, '0.1.0');
+
+    await assert.rejects(api.next([], {}));
+    assert.equal(elsewhere.requests.length, 0);
+});
+
+await test('a helper removed during a task ends Claude', async (context) => {
+    const { app, claude, running } = await startWorker(context, 'hang', [
+        task('a', 1),
+    ]);
+    await until(() => claude.calls().length === 1, 'Claude to start');
+    app.answers['renew'] = () => ({ status: 401 });
+
+    await assert.rejects(running);
+    assert.equal(isRunning(claude.calls()[0]!.pid), false);
+});

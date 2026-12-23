@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ChevronRight, ListTodo, UserRound } from '@lucide/vue';
+import { ChevronRight, ListTodo, Monitor, UserRound } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import { t } from '@/lib/i18n';
 import { index as helperTasks } from '@/routes/helper-tasks';
+import { index as helpers } from '@/routes/helpers';
 import { edit } from '@/routes/profile';
 import { index } from '@/routes/settings';
 
@@ -14,6 +15,12 @@ defineOptions({
 });
 
 const entries = [
+    {
+        title: t('helpers.title'),
+        description: t('settings.helpers_description'),
+        href: helpers(),
+        icon: Monitor,
+    },
     {
         title: t('helper_tasks.title'),
         description: t('settings.helper_tasks_description'),
