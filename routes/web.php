@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
 use App\Http\Controllers\CareerProfileController;
+use App\Http\Controllers\JobPostingController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -20,7 +21,14 @@ Route::middleware('throttle:20,1')->group(function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     // Início, the home screen.
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
-    Route::inertia('jobs', 'jobs/Index')->name('jobs.index');
+    Route::prefix('jobs')->name('jobs.')->controller(JobPostingController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('read-link', 'readLink')->middleware('throttle:20,1')->name('read-link');
+        Route::get('{job}', 'show')->whereNumber('job')->name('show');
+        Route::patch('{job}/archive', 'archive')->whereNumber('job')->name('archive');
+        Route::patch('{job}/restore', 'restore')->whereNumber('job')->name('restore');
+    });
     Route::inertia('applications', 'applications/Index')->name('applications.index');
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
     Route::prefix('career-profile/facts')->name('career-facts.')->controller(CareerFactController::class)->group(function () {

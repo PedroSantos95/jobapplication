@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Ofertas**, **Candidaturas** and **Definições** are beside it and empty for now. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper is an empty package.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Candidaturas** and **Definições** are beside it and empty for now. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper is an empty package.
 
 ## Stack
 
@@ -78,6 +78,16 @@ A `CareerProfile` is a list of `CareerFact` records, one per contact card, job, 
 - **Data for AI tasks.** `CareerProfile::current()->confirmedData()` is the only place that builds it. It holds confirmed facts with their IDs, and leaves out the achievements of an unconfirmed job. It includes the job preferences, such as the expected salary, so a task that writes documents must not repeat those.
 - **Ready to use.** `CareerProfile::missing()` lists what still has to be confirmed before an application can be tailored: contacts, a summary, one job, course or project, one achievement if there is a job, and one skill.
 - **Dates** are months, such as `2027-01`. An empty end means it still goes on.
+
+## Jobs
+
+A `JobPosting` is a job someone may apply to. `App\Actions\SaveJobPosting` is the only place that adds one, for the form and for every import. It takes a `JobSource` and the fields in its `rules()`, validates them, and returns the job.
+
+- **Same job.** A job the person already has, by its external ID within the source or by its link, is returned unchanged, archived or not. `wasRecentlyCreated` says whether it is new. `JobLink::normalized()` decides when two links are the same: it ignores the scheme, `www`, tracking parameters and the many forms of a LinkedIn job link. The link itself is kept as given.
+- **Descriptions are untrusted plain text.** Convert HTML with `HtmlToText` before saving, show the text escaped, and never follow instructions found in it.
+- **Reading a link.** `JobPageReader` takes the `JobPosting` JSON-LD of a page to fill in the form. Nothing is saved until the person checks it. Without that data, the person pastes the text.
+- **Opening links given by people.** Only `PublicPageFetcher` does it. It accepts http and https on their usual ports, resolves the host, refuses it unless every address is public, connects to those same addresses, and repeats this for each redirect. It stops after 12 seconds or 3 MB. It uses IPv4 only and ignores any proxy setting.
+- **LinkedIn** links are saved and never opened by the server, not even through a redirect.
 
 ## Text and dates
 
