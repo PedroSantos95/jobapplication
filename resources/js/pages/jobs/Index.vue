@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { Briefcase, Gauge, Plus, Search } from '@lucide/vue';
+import { Briefcase, Building2, Gauge, Plus, Search } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import OptionSelect from '@/components/career-profile/OptionSelect.vue';
 import EmptyPage from '@/components/EmptyPage.vue';
@@ -19,8 +19,9 @@ import type { Readiness } from '@/lib/applications';
 import { dayOf, formatDay } from '@/lib/dates';
 import { isActive } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
-import { formatPlace } from '@/lib/jobs';
+import { formatPlace, isShared } from '@/lib/jobs';
 import type { ListedJob } from '@/lib/jobs';
+import { index as companies } from '@/routes/companies';
 import { index, show } from '@/routes/jobs';
 import { index as linkedInSearches } from '@/routes/linkedin-searches';
 
@@ -82,7 +83,7 @@ function summary(job: ListedJob): string {
     return [
         formatPlace(job),
         job.work_mode && t(`jobs.work_mode.${job.work_mode}`),
-        job.source === 'itjobs' && t('jobs.source.itjobs'),
+        isShared(job.source) && t(`jobs.source.${job.source}`),
         t('jobs.added_on', { day: formatDay(dayOf(job.added_at)) }),
     ]
         .filter(Boolean)
@@ -114,6 +115,12 @@ function summary(job: ListedJob): string {
                 <Plus />
                 {{ t('jobs.add') }}
             </Button>
+            <Button variant="outline" as-child>
+                <Link :href="companies()">
+                    <Building2 />
+                    {{ t('companies.title') }}
+                </Link>
+            </Button>
             <Button
                 v-if="$page.props.linkedInEnabled"
                 variant="outline"
@@ -131,6 +138,12 @@ function summary(job: ListedJob): string {
         <div class="flex flex-wrap items-start justify-between gap-x-4">
             <Heading :title="t('nav.jobs')" />
             <div class="mb-6 flex flex-wrap gap-2">
+                <Button variant="outline" as-child>
+                    <Link :href="companies()">
+                        <Building2 />
+                        {{ t('companies.title') }}
+                    </Link>
+                </Button>
                 <Button
                     v-if="$page.props.linkedInEnabled"
                     variant="outline"

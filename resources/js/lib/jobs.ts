@@ -10,7 +10,14 @@ export type ContractType =
     | 'temporary'
     | 'internship';
 export type SalaryPeriod = 'year' | 'month' | 'week' | 'day' | 'hour';
-export type JobSource = 'link' | 'text' | 'linkedin' | 'itjobs';
+export type JobSource =
+    | 'link'
+    | 'text'
+    | 'linkedin'
+    | 'itjobs'
+    | 'greenhouse'
+    | 'lever'
+    | 'ashby';
 
 type Place = { location: string | null; country: string | null };
 
@@ -62,6 +69,10 @@ export type Job = JobSummary &
         expires_at: string | null;
         archived_at: string | null;
     };
+
+/** Whether everybody shares the jobs of a source. */
+export const isShared = (source: JobSource): boolean =>
+    !['link', 'text', 'linkedin'].includes(source);
 
 export const workModes = (['remote', 'hybrid', 'on_site'] as const).map(
     (value) => ({ value, label: t(`jobs.work_mode.${value}`) }),

@@ -43,6 +43,7 @@ class JobPostingController extends Controller
                 'fitRequest' => fn (Relation $query) => $query->select(self::columns(['assessed_at', 'helper_task_id'])),
                 'fitRequest.helperTask:id,user_id,state,error_code,ai_provider',
             ])
+            ->listed()
             ->has('archive', $archived ? '>=' : '<')
             ->latest()
             ->latest('id')
@@ -55,7 +56,7 @@ class JobPostingController extends Controller
 
         return Inertia::render('jobs/Index', [
             'archived' => $archived,
-            'archivedCount' => JobPosting::query()->has('archive')->count(),
+            'archivedCount' => JobPosting::query()->listed()->has('archive')->count(),
             'sort' => $byFit ? 'fit' : 'newest',
             // Those without a score come last. The sort keeps the order of equals.
             'jobs' => ($byFit ? $jobs->sortByDesc(fn (JobPosting $job) => $job->fit->score ?? -1)->values() : $jobs)

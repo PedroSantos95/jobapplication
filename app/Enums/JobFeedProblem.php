@@ -13,6 +13,9 @@ enum JobFeedProblem: string
     /** Most likely the key is wrong. */
     case Refused = 'refused';
 
+    /** The page of the company does not exist, or no longer does. */
+    case NotFound = 'not_found';
+
     case RateLimited = 'rate_limited';
 
     /** The answer is not what the documentation describes. */

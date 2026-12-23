@@ -6,6 +6,7 @@ export type SwitchChange = { enabled: boolean; by: string | null; at: string };
 export type JobFeedProblem =
     | 'unreachable'
     | 'refused'
+    | 'not_found'
     | 'rate_limited'
     | 'unreadable'
     | 'changed'

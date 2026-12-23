@@ -12,6 +12,30 @@ use Tests\TestCase;
  */
 class JobFeedMigrationTest extends TestCase
 {
+    public function test_going_back_takes_only_the_companies_away(): void
+    {
+        config(['database.connections.apart' => [...config('database.connections.sqlite'), 'database' => ':memory:']]);
+        DB::setDefaultConnection('apart');
+        $this->artisan('migrate', ['--database' => 'apart'])->assertSuccessful();
+        $migration = require database_path('migrations/2026_12_24_190000_follow_companies.php');
+        $user = DB::table('users')->insertGetId(['name' => 'Ana', 'email' => 'ana@example.com', 'password' => 'x']);
+
+        foreach (['itjobs' => '', 'lever' => 'exemplo'] as $source => $board) {
+            $feed = DB::table('job_feeds')->insertGetId(['source' => $source, 'board' => $board, 'board_key' => $board]);
+            DB::table('job_postings')->insert(['job_feed_id' => $feed, 'external_id' => '1', 'source' => $source, 'title' => 'T', 'company' => 'E', 'description' => 'D']);
+        }
+
+        DB::table('followed_companies')->insert(['user_id' => $user, 'job_feed_id' => $feed]);
+
+        $migration->down();
+        $this->assertSame(['itjobs'], DB::table('job_feeds')->pluck('source')->all());
+        $this->assertSame(['itjobs'], DB::table('job_postings')->pluck('source')->all());
+
+        $migration->up();
+        $this->assertDatabaseHas('job_feeds', ['source' => 'itjobs', 'board_key' => '']);
+        $this->assertSame([], DB::select('pragma foreign_key_check'));
+    }
+
     public function test_jobs_archives_and_what_points_to_them_survive_both_ways(): void
     {
         config(['database.connections.apart' => [...config('database.connections.sqlite'), 'database' => ':memory:']]);

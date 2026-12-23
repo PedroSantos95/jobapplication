@@ -11,4 +11,7 @@ enum JobSource: string
     case Text = 'text';
     case LinkedIn = 'linkedin';
     case ItJobs = 'itjobs';
+    case Greenhouse = 'greenhouse';
+    case Lever = 'lever';
+    case Ashby = 'ashby';
 }

@@ -8,10 +8,7 @@ use App\Enums\SalaryPeriod;
 use App\Enums\WorkMode;
 use App\Support\HtmlToText;
 use App\Support\JobLink;
-use Exception;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -23,6 +20,8 @@ use Illuminate\Support\Str;
  */
 class ItJobs implements JobFeedReader
 {
+    use ReadsAnswers;
+
     private const string LIST = 'https://api.itjobs.pt/job/list.json';
 
     private const int PAGE_SIZE = 100;
@@ -145,11 +144,6 @@ class ItJobs implements JobFeedReader
         ];
     }
 
-    private function line(mixed $value): ?string
-    {
-        return is_string($value) ? Str::limit(Str::squish(HtmlToText::convert($value)), 250, '…') : null;
-    }
-
     /**
      * @param  array<mixed>  $job
      */
@@ -221,36 +215,7 @@ class ItJobs implements JobFeedReader
      */
     private function salary(array $job): array
     {
-        $amount = fn (mixed $value) => is_numeric($value) && $value > 0 && $value < 1e9 ? round((float) $value, 2) : null;
-        $min = $amount($job['salaryMin'] ?? null);
-        $max = $amount($job['salaryMax'] ?? null);
-
-        if (($min ?? $max) === null || ($min !== null && $max !== null && $min > $max)) {
-            return [];
-        }
-
-        return [
-            'salary_min' => $min,
-            'salary_max' => $max,
-            'salary_currency' => 'EUR',
-            'salary_period' => SalaryPeriod::Year->value,
-        ];
-    }
-
-    /**
-     * Their times have no timezone. They are taken as times in Lisbon.
-     */
-    private function instant(mixed $value): ?string
-    {
-        if (! is_string($value) || ! preg_match('/^20\d\d-\d\d-\d\d/', $value)) {
-            return null;
-        }
-
-        try {
-            return Date::parse($value, 'Europe/Lisbon')->utc()->toIso8601ZuluString();
-        } catch (Exception) {
-            return null;
-        }
+        return $this->salaryRange($job['salaryMin'] ?? null, $job['salaryMax'] ?? null, 'EUR', SalaryPeriod::Year);
     }
 
     /**
@@ -271,20 +236,6 @@ class ItJobs implements JobFeedReader
         }
 
         return $names;
-    }
-
-    /** In seconds or as a date. */
-    private function retryAfter(Response $response): ?int
-    {
-        $value = $response->header('Retry-After');
-
-        if (ctype_digit($value)) {
-            return (int) min((float) $value, 86400);
-        }
-
-        $time = $value === '' ? false : strtotime($value);
-
-        return $time === false ? null : max(0, min($time - now()->getTimestamp(), 86400));
     }
 
     private function key(): string

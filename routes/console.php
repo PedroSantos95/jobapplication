@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\ImportJobFeed;
-use App\Enums\JobSource;
 use App\Exceptions\UnreadableCv;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\JobFeed;
@@ -10,6 +9,7 @@ use App\Support\CurrentUser;
 use App\Support\CvReader;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Sleep;
 use Symfony\Component\Console\Output\OutputInterface;
 
 Artisan::command('helper-tasks:tidy', function (CurrentUser $currentUser, HelperTaskQueue $queue) {
@@ -35,7 +35,16 @@ Artisan::command('career-import:read {path} {type}', function (CvReader $reader,
 })->purpose('Take the text out of an uploaded CV')->setHidden();
 
 Artisan::command('jobs:import', function (ImportJobFeed $import) {
-    $import->handle(JobFeed::of(JobSource::ItJobs));
+    $ran = false;
+
+    foreach (JobFeed::waiting() as $feed) {
+        if ($ran) {
+            // Many companies share one service.
+            Sleep::for(1)->second();
+        }
+
+        $ran = $import->handle($feed);
+    }
 })->purpose('Bring the shared jobs up to date, when it is time to');
 
 Schedule::command('helper-tasks:tidy')->everyMinute()->withoutOverlapping(10);

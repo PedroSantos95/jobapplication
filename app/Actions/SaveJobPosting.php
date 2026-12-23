@@ -127,17 +127,21 @@ class SaveJobPosting
     }
 
     /**
-     * One of the current person's own jobs first, and then a shared one.
+     * One of the current person's own jobs first, and then a shared one. A
+     * shared job that is not in their list does not count, or they could not
+     * add it.
      */
     public function find(JobSource $source, ?string $externalId, ?JobLink $link): ?JobPosting
     {
         $byId = $externalId === null ? null : JobPosting::query()
+            ->listed()
             ->where('source', $source)
             ->where('external_id', $externalId)
             ->orderByRaw('user_id is null')
             ->first();
 
         return $byId ?? ($link === null ? null : JobPosting::query()
+            ->listed()
             ->where('normalized_url', $link->normalized())
             ->orderByRaw('user_id is null')
             ->first());

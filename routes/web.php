@@ -10,6 +10,7 @@ use App\Http\Controllers\CareerFactController;
 use App\Http\Controllers\CareerImportController;
 use App\Http\Controllers\CareerProfileController;
 use App\Http\Controllers\CareerProposalController;
+use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\FitAssessmentController;
 use App\Http\Controllers\GmailController;
 use App\Http\Controllers\HelperController;
@@ -44,6 +45,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('{job}', 'show')->whereNumber('job')->name('show');
         Route::patch('{job}/archive', 'archive')->whereNumber('job')->name('archive');
         Route::patch('{job}/restore', 'restore')->whereNumber('job')->name('restore');
+    });
+    Route::prefix('jobs/companies')->name('companies.')->controller(CompanyController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('look', 'look')->middleware('throttle:20,1,company-page')->name('look');
+        Route::post('/', 'store')->middleware('throttle:20,1,company-page')->name('store');
+        Route::delete('{company}', 'destroy')->whereNumber('company')->name('destroy');
     });
     Route::middleware(EnsureLinkedInIsOn::class)->prefix('jobs/linkedin')->name('linkedin-searches.')->controller(LinkedInSearchController::class)->group(function () {
         Route::get('/', 'index')->name('index');

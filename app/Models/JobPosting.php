@@ -8,6 +8,7 @@ use App\Enums\SalaryPeriod;
 use App\Enums\WorkMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -69,6 +70,22 @@ class JobPosting extends UserOwnedModel
     public function isShared(): bool
     {
         return $this->job_feed_id !== null;
+    }
+
+    /**
+     * Those that belong in the lists of the current person. The jobs of a
+     * company are there for who follows it, and stay for who applied.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function listed(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->whereNull('job_feed_id')
+            ->orWhereIn('job_feed_id', JobFeed::query()->where('board_key', '')->select('id'))
+            ->orWhereIn('job_feed_id', FollowedCompany::query()->select('job_feed_id'))
+            ->orWhereIn('id', Application::query()->select('job_posting_id')));
     }
 
     /**
