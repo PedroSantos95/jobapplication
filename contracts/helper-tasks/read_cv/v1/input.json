@@ -1,0 +1,26 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:read_cv:v1:input",
+    "description": "What the AI needs to find the facts in a CV. The AI gets the instructions and the CV. The rest is for the web app.",
+    "type": "object",
+    "properties": {
+        "import_id": {
+            "type": "integer"
+        },
+        "prompt_version": {
+            "type": "integer",
+            "minimum": 1
+        },
+        "instructions": {
+            "type": "string",
+            "minLength": 1
+        },
+        "cv": {
+            "description": "Untrusted text of the CV.",
+            "type": "string",
+            "minLength": 1
+        }
+    },
+    "required": ["import_id", "prompt_version", "instructions", "cv"],
+    "additionalProperties": false
+}

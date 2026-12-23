@@ -52,6 +52,20 @@ class CareerFact extends UserOwnedModel
     }
 
     /**
+     * @return array{id: string, kind: CareerFactKind, parent_id: string|null, confirmed: bool, data: array<string, mixed>}
+     */
+    public function forPage(): array
+    {
+        return [
+            'id' => $this->id,
+            'kind' => $this->kind,
+            'parent_id' => $this->parent_id,
+            'confirmed' => $this->confirmed_at !== null,
+            'data' => $this->data,
+        ];
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

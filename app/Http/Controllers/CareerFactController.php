@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use LogicException;
 
 /**
  * Changes made by the person. What they type or confirm is confirmed.
@@ -25,23 +26,16 @@ class CareerFactController extends Controller
             // One change at a time, so two tabs cannot add a second contact.
             CareerProfile::query()->lockForUpdate()->findOrFail($profile->id);
 
-            $kind = $request->kind();
-            $values = ['data' => $request->factData(), 'confirmed_at' => now()];
-            $existing = $kind?->isSingle() ? $profile->facts()->where('kind', $kind)->first() : null;
+            $kind = $request->kind() ?? throw new LogicException('Validation requires a kind.');
+            $existing = $kind->isSingle() ? $profile->facts()->where('kind', $kind)->first() : null;
 
             if ($existing !== null) {
-                $existing->update($values);
+                $existing->update(['data' => $request->factData(), 'confirmed_at' => now()]);
 
                 return;
             }
 
-            $fact = $profile->facts()->make([
-                ...$values,
-                'kind' => $kind,
-                'parent_id' => $request->validated('parent_id'),
-            ]);
-            $fact->position = (int) $fact->siblings()->max('position') + 1;
-            $fact->save();
+            $profile->addFact($kind, $request->factData(), $request->validated('parent_id'));
         });
 
         return $this->done(__('career_profile.saved'));

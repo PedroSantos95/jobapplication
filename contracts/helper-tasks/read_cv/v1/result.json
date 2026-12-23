@@ -1,0 +1,398 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:read_cv:v1:result",
+    "type": "object",
+    "properties": {
+        "contact": {
+            "description": "Null when the CV has no contacts.",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": ["string", "null"],
+                            "maxLength": 255
+                        },
+                        "email": {
+                            "type": ["string", "null"],
+                            "maxLength": 255
+                        },
+                        "phone": {
+                            "type": ["string", "null"],
+                            "maxLength": 255
+                        },
+                        "location": {
+                            "description": "Town or region, never a street address.",
+                            "type": ["string", "null"],
+                            "maxLength": 255
+                        },
+                        "quote": {
+                            "$ref": "#/$defs/quote"
+                        }
+                    },
+                    "required": ["name", "email", "phone", "location", "quote"],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "null"
+                }
+            ]
+        },
+        "summary": {
+            "description": "The text in which the person presents themselves. Null when there is none.",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "text": {
+                            "type": ["string", "null"],
+                            "maxLength": 2000
+                        },
+                        "quote": {
+                            "$ref": "#/$defs/quote"
+                        }
+                    },
+                    "required": ["text", "quote"],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "null"
+                }
+            ]
+        },
+        "experiences": {
+            "description": "The most recent first.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "role": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "employer": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "location": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "start": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "end": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "achievements": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {
+                                    "type": ["string", "null"],
+                                    "maxLength": 2000
+                                },
+                                "quote": {
+                                    "$ref": "#/$defs/quote"
+                                }
+                            },
+                            "required": ["text", "quote"],
+                            "additionalProperties": false
+                        },
+                        "maxItems": 30
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": [
+                    "role",
+                    "employer",
+                    "location",
+                    "start",
+                    "end",
+                    "achievements",
+                    "quote"
+                ],
+                "additionalProperties": false
+            },
+            "maxItems": 40
+        },
+        "education": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "qualification": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "institution": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "start": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "end": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "description": {
+                        "type": ["string", "null"],
+                        "maxLength": 2000
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": [
+                    "qualification",
+                    "institution",
+                    "start",
+                    "end",
+                    "description",
+                    "quote"
+                ],
+                "additionalProperties": false
+            },
+            "maxItems": 30
+        },
+        "skills": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": ["name", "quote"],
+                "additionalProperties": false
+            },
+            "maxItems": 100
+        },
+        "languages": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "level": {
+                        "description": "Null when the CV gives no level of this scale.",
+                        "enum": [
+                            "native",
+                            "C2",
+                            "C1",
+                            "B2",
+                            "B1",
+                            "A2",
+                            "A1",
+                            null
+                        ]
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": ["name", "level", "quote"],
+                "additionalProperties": false
+            },
+            "maxItems": 20
+        },
+        "certifications": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "issuer": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "issued": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "expires": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "url": {
+                        "type": ["string", "null"],
+                        "maxLength": 2048
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": [
+                    "name",
+                    "issuer",
+                    "issued",
+                    "expires",
+                    "url",
+                    "quote"
+                ],
+                "additionalProperties": false
+            },
+            "maxItems": 40
+        },
+        "projects": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": ["string", "null"],
+                        "maxLength": 2000
+                    },
+                    "start": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "end": {
+                        "$ref": "#/$defs/month"
+                    },
+                    "url": {
+                        "type": ["string", "null"],
+                        "maxLength": 2048
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": [
+                    "name",
+                    "description",
+                    "start",
+                    "end",
+                    "url",
+                    "quote"
+                ],
+                "additionalProperties": false
+            },
+            "maxItems": 40
+        },
+        "links": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": ["string", "null"],
+                        "maxLength": 255
+                    },
+                    "url": {
+                        "type": ["string", "null"],
+                        "maxLength": 2048
+                    },
+                    "quote": {
+                        "$ref": "#/$defs/quote"
+                    }
+                },
+                "required": ["label", "url", "quote"],
+                "additionalProperties": false
+            },
+            "maxItems": 20
+        },
+        "preferences": {
+            "description": "What the CV says the person is looking for. Null when it says nothing.",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "roles": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            },
+                            "maxItems": 20
+                        },
+                        "locations": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            },
+                            "maxItems": 20
+                        },
+                        "work_arrangement": {
+                            "enum": ["remote", "hybrid", "on_site", "any", null]
+                        },
+                        "salary_amount": {
+                            "type": ["integer", "null"],
+                            "minimum": 1,
+                            "maximum": 10000000
+                        },
+                        "salary_period": {
+                            "enum": ["year", "month", null]
+                        },
+                        "notice_period_days": {
+                            "type": ["integer", "null"],
+                            "minimum": 0,
+                            "maximum": 365
+                        },
+                        "right_to_work_eu": {
+                            "type": ["boolean", "null"]
+                        },
+                        "quote": {
+                            "$ref": "#/$defs/quote"
+                        }
+                    },
+                    "required": [
+                        "roles",
+                        "locations",
+                        "work_arrangement",
+                        "salary_amount",
+                        "salary_period",
+                        "notice_period_days",
+                        "right_to_work_eu",
+                        "quote"
+                    ],
+                    "additionalProperties": false
+                },
+                {
+                    "type": "null"
+                }
+            ]
+        }
+    },
+    "required": [
+        "contact",
+        "summary",
+        "experiences",
+        "education",
+        "skills",
+        "languages",
+        "certifications",
+        "projects",
+        "links",
+        "preferences"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+        "quote": {
+            "description": "The piece of the CV this comes from, copied exactly.",
+            "type": "string",
+            "maxLength": 1000
+        },
+        "month": {
+            "description": "2021-03, or 2021 when the CV gives only the year.",
+            "type": ["string", "null"],
+            "pattern": "^\\d{4}(-(0[1-9]|1[0-2]))?$"
+        }
+    }
+}

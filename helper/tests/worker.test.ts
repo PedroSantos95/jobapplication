@@ -56,7 +56,11 @@ await test('a task is taken, answered and finished', async (context) => {
         path: '/api/helper/v1/tasks/next',
         body: {
             capabilities: ['ai'],
-            versions: { ai_check: [1], tailor_application: [1, 2] },
+            versions: {
+                ai_check: [1],
+                read_cv: [1],
+                tailor_application: [1, 2],
+            },
         },
         token: `Bearer ${TOKEN}`,
     });

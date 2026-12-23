@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Adds a fact, or changes the one in the route. A fact keeps its kind and
- * parent.
+ * parent. CareerProposalRequest does the same for a proposal.
  */
 class CareerFactRequest extends FormRequest
 {

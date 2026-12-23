@@ -2,7 +2,7 @@
 
 A job application hub for personal use. It collects jobs, tailors a CV and letter for each one with the person's own AI through a desktop helper, and tracks every application. The repository is called jobapplication, and Candidaturas is a working title.
 
-So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. Nothing can be sent yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
+So far there is an account and a career profile. A person on the allow list signs in with Google, or registers with an email and password, and lands on **Início**. In **Perfil** they write their career profile, which every CV and letter will be built from. **Preencher com um CV** there reads a CV they already have and proposes what to add. In **Ofertas** they keep jobs, added from a link, from the text of the advert or both, and archive the ones they are done with. **Preparar candidatura** on a job asks the AI for a CV, a letter and a short email, in Portuguese or English, and **Candidaturas** lists the results. There the person checks each line against the profile, edits any text, asks for another version with a short request such as «mais curto», and approves the version they want. Nothing can be sent yet. **Definições** leads to the account, to the computers linked to it and to the tasks of the desktop helper. On a phone the navigation is a bar at the bottom. Sign-in also supports password reset, two-factor authentication and passkeys. The desktop helper runs AI tasks with the person's own Claude Code. **Testar a IA** in **Definições › Ajudante** checks that it works. Administrators also have **Administração** in **Definições**, with the switch for everything the app does on LinkedIn.
 
 ## Stack
 
@@ -120,6 +120,20 @@ A `CareerProfile` is a list of `CareerFact` records, one per contact card, job, 
 - **Data for AI tasks.** `CareerProfile::current()->confirmedData()` is the only place that builds it. It holds confirmed facts with their IDs, and leaves out the achievements of an unconfirmed job. It includes the job preferences, such as the expected salary, so a task that writes documents must not repeat those.
 - **Ready to use.** `CareerProfile::missing()` lists what still has to be confirmed before an application can be tailored: contacts, a summary, one job, course or project, one achievement if there is a job, and one skill.
 - **Dates** are months, such as `2027-01`. An empty end means it still goes on.
+
+### Filling it from a CV
+
+A `CareerImport` is one CV being dealt with, as a PDF, a Word file or pasted text. A person has one at a time. What the AI finds becomes `CareerProposal` records, which are not part of the profile.
+
+1. `App\Actions\StartCareerImport` takes the text of the CV and queues a `read_cv` task. A file that cannot be read is refused with the reason and not kept.
+2. `App\Actions\SaveCareerProposals` turns the answer into proposals. It keeps a quote only when `CvQuotes` finds it in the CV. A proposal without one is marked on the page.
+3. `App\Actions\DecideCareerProposal` is the only place where a proposal becomes a fact, confirmed, when the person accepts it.
+
+- **The file is untrusted.** `CvFile` decides what it is from its content and reads it in a separate process, limited in time and memory. `config/career_import.php` has these limits and those of size, pages and text. A lower `upload_max_filesize` or `post_max_size` in PHP also applies: with PHP's default of 2 MB, the page says 2 MB. Raise them to 6 MB or more to accept 5 MB.
+- **Nothing is overwritten by itself.** `ProposalReview` compares each proposal with the profile as it is now. When the profile has a fact about the same thing, the person replaces it, adds the new one apart or keeps their own. Accepting a whole section skips these, those that lack something and those with no matching text in the CV.
+- **Replacing** keeps the current value of a field the CV does not have.
+- **Dates.** The profile needs months. When the CV gives only a year, the proposal has only the year, and the person completes it before accepting.
+- **The file** is in private storage, under `career-imports/<user id>`. Only its owner can download it. It is deleted on request, when the import ends and with the account. The text sent to the AI is part of the task and follows its rules.
 
 ## Jobs
 

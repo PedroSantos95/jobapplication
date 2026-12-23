@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3';
-import { CircleAlert, CircleCheck } from '@lucide/vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { CircleAlert, CircleCheck, FileUp } from '@lucide/vue';
 import { computed } from 'vue';
 import FactList from '@/components/career-profile/FactList.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import type {
     CareerFact,
     CareerFactKind,
     MissingItem,
 } from '@/lib/careerFacts';
 import { t } from '@/lib/i18n';
+import { show as showImport } from '@/routes/career-imports';
 import { show } from '@/routes/career-profile';
 
 const props = defineProps<{
     facts: CareerFact[];
     missing: MissingItem[];
+    /** Whether a CV is still being dealt with. */
+    importing: boolean;
 }>();
 
 defineOptions({
@@ -58,6 +62,17 @@ const hasUnconfirmed = computed(() =>
             :title="t('nav.career_profile')"
             :description="t('career_profile.description')"
         />
+
+        <Button class="mb-6" variant="outline" as-child>
+            <Link :href="showImport()">
+                <FileUp />
+                {{
+                    importing
+                        ? t('career_import.resume')
+                        : t('career_import.open')
+                }}
+            </Link>
+        </Button>
 
         <Alert data-test="career-profile-status">
             <template v-if="missing.length > 0">

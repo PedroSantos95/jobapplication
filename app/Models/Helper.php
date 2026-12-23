@@ -24,6 +24,9 @@ class Helper extends UserOwnedModel
 {
     public const string VERSION_PATTERN = '/^\d+\.\d+\.\d+[a-z0-9.+-]*$/Di';
 
+    /** A helper at work asks for tasks at least every 30 seconds. */
+    private const int AWAY_AFTER_MINUTES = 2;
+
     /** A busy helper asks often, and nobody needs more precision than this. */
     private const int SEEN_PRECISION_SECONDS = 15;
 
@@ -42,6 +45,21 @@ class Helper extends UserOwnedModel
         $helper->save();
 
         return [$helper, $token];
+    }
+
+    /**
+     * Whether the current person has a linked computer, and it is running. A
+     * task waits for one that is only away.
+     *
+     * @return 'none'|'away'|'ready'
+     */
+    public static function availability(): string
+    {
+        return match (true) {
+            self::query()->doesntExist() => 'none',
+            self::query()->where('last_seen_at', '>=', now()->subMinutes(self::AWAY_AFTER_MINUTES))->doesntExist() => 'away',
+            default => 'ready',
+        };
     }
 
     /**

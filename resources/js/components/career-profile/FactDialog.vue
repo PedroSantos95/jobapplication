@@ -27,7 +27,9 @@ import { t } from '@/lib/i18n';
 const props = defineProps<{
     kind: CareerFactKind;
     /** The fact to change. Without one, a new fact is added. */
-    fact?: CareerFact;
+    fact?: Pick<CareerFact, 'data'> & { id: string };
+    /** Where a change goes, when it is not the profile itself. */
+    updateUrl?: string;
     parentId?: string;
 }>();
 
@@ -91,7 +93,7 @@ function submit(): void {
     };
 
     if (props.fact) {
-        router.put(update(props.fact.id).url, data, options);
+        router.put(props.updateUrl ?? update(props.fact.id).url, data, options);
     } else {
         router.post(
             store().url,

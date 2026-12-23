@@ -319,7 +319,7 @@ export function formatPeriod(fact: Pick<CareerFact, 'data'>): string {
 }
 
 /** The main line of a fact in a list, also used to name its buttons. */
-export function factTitle(fact: CareerFact): string {
+export function factTitle(fact: Pick<CareerFact, 'data'>): string {
     const { role, qualification, name, label, text } = fact.data;
 
     return toFormValue(role ?? qualification ?? name ?? label ?? text);
@@ -364,7 +364,9 @@ export function factDetails(fact: Pick<CareerFact, 'kind' | 'data'>): string {
 }
 
 /** The filled fields of a fact with their labels, for contact and preferences. */
-export function factRows(fact: CareerFact): { label: string; value: string }[] {
+export function factRows(
+    fact: Pick<CareerFact, 'kind' | 'data'>,
+): { label: string; value: string }[] {
     return factFields[fact.kind]
         .map((field) => ({
             label: field.label,

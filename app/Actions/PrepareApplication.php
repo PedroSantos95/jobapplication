@@ -25,9 +25,6 @@ use Illuminate\Support\Facades\File;
  */
 class PrepareApplication
 {
-    /** A helper at work asks for tasks at least every 30 seconds. */
-    private const int HELPER_AWAY_AFTER_MINUTES = 2;
-
     public function __construct(private HelperTaskQueue $queue, private ApplicationApprovals $approvals) {}
 
     /**
@@ -38,15 +35,9 @@ class PrepareApplication
      */
     public function readiness(): array
     {
-        $seenAfter = now()->subMinutes(self::HELPER_AWAY_AFTER_MINUTES);
-
         return [
             'missing' => CareerProfile::current()->missing(),
-            'helper' => match (true) {
-                Helper::query()->doesntExist() => 'none',
-                Helper::query()->where('last_seen_at', '>=', $seenAfter)->doesntExist() => 'away',
-                default => 'ready',
-            },
+            'helper' => Helper::availability(),
         ];
     }
 

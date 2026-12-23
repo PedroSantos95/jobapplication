@@ -32,6 +32,25 @@ class CareerProfile extends UserOwnedModel
     }
 
     /**
+     * Add a fact the person typed or accepted, at the end of its list.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function addFact(CareerFactKind $kind, array $data, ?string $parentId = null): CareerFact
+    {
+        $fact = $this->facts()->make([
+            'kind' => $kind,
+            'parent_id' => $parentId,
+            'data' => $data,
+            'confirmed_at' => now(),
+        ]);
+        $fact->position = (int) $fact->siblings()->max('position') + 1;
+        $fact->save();
+
+        return $fact;
+    }
+
+    /**
      * The profile as given to AI tasks. This is the only place that builds it.
      *
      * Every fact carries its stable `id`. Unconfirmed facts are left out, and

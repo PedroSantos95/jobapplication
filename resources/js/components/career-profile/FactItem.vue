@@ -14,6 +14,7 @@ import {
     destroy,
     move,
 } from '@/actions/App/Http/Controllers/CareerFactController';
+import FactBody from '@/components/career-profile/FactBody.vue';
 import FactDialog from '@/components/career-profile/FactDialog.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { factDetails, factRows, factTitle } from '@/lib/careerFacts';
+import { factTitle } from '@/lib/careerFacts';
 import type { CareerFact } from '@/lib/careerFacts';
 import { t } from '@/lib/i18n';
 
@@ -49,18 +50,11 @@ const processing = ref(false);
 const single = computed(() =>
     ['contact', 'summary', 'preferences'].includes(props.fact.kind),
 );
-const asRows = computed(() =>
-    ['contact', 'preferences'].includes(props.fact.kind),
-);
-const asText = computed(() =>
-    ['summary', 'achievement'].includes(props.fact.kind),
-);
 const title = computed(() =>
     single.value
         ? t(`career_profile.item.${props.fact.kind}`)
         : factTitle(props.fact),
 );
-const details = computed(() => factDetails(props.fact));
 
 const options = {
     preserveScroll: true,
@@ -78,43 +72,7 @@ function moveTo(direction: 'up' | 'down'): void {
     <div data-test="career-fact">
         <div class="flex items-start gap-2">
             <div class="min-w-0 flex-1 space-y-1 py-1.5 wrap-anywhere">
-                <dl v-if="asRows" class="grid gap-3 sm:grid-cols-2">
-                    <div v-for="row in factRows(fact)" :key="row.label">
-                        <dt class="text-xs text-muted-foreground">
-                            {{ row.label }}
-                        </dt>
-                        <dd class="text-sm">{{ row.value }}</dd>
-                    </div>
-                    <p
-                        v-if="factRows(fact).length === 0"
-                        class="text-sm text-muted-foreground"
-                    >
-                        {{ t(`career_profile.empty.${fact.kind}`) }}
-                    </p>
-                </dl>
-                <p v-else-if="asText" class="text-sm whitespace-pre-line">
-                    {{ fact.data.text }}
-                </p>
-                <template v-else>
-                    <p class="text-sm font-medium">{{ title }}</p>
-                    <p v-if="details" class="text-sm text-muted-foreground">
-                        {{ details }}
-                    </p>
-                    <p
-                        v-if="fact.data.description"
-                        class="text-sm whitespace-pre-line"
-                    >
-                        {{ fact.data.description }}
-                    </p>
-                    <a
-                        v-if="fact.data.url"
-                        :href="String(fact.data.url)"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-block text-sm underline underline-offset-4"
-                        >{{ fact.data.url }}</a
-                    >
-                </template>
+                <FactBody :fact="fact" />
 
                 <div
                     v-if="!fact.confirmed"

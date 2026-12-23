@@ -4,7 +4,9 @@ use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
+use App\Http\Controllers\CareerImportController;
 use App\Http\Controllers\CareerProfileController;
+use App\Http\Controllers\CareerProposalController;
 use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
@@ -51,6 +53,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('{fact}/confirm', 'confirm')->name('confirm');
         Route::patch('{fact}/move', 'move')->name('move');
         Route::delete('{fact}', 'destroy')->name('destroy');
+    });
+    Route::prefix('career-profile')->name('career-imports.')->controller(CareerImportController::class)->group(function () {
+        Route::get('import', 'show')->name('show');
+        Route::post('import', 'store')->middleware('throttle:20,1,career-import')->name('store');
+        Route::get('imports/{import}/file', 'file')->whereNumber('import')->name('file');
+        Route::delete('imports/{import}/file', 'destroyFile')->whereNumber('import')->name('destroy-file');
+        Route::post('imports/{import}/retry', 'retry')->whereNumber('import')->name('retry');
+        Route::post('imports/{import}/accept', 'acceptSection')->whereNumber('import')->name('accept-section');
+        Route::delete('imports/{import}', 'destroy')->whereNumber('import')->name('destroy');
+    });
+    Route::prefix('career-profile/proposals')->name('career-proposals.')->controller(CareerProposalController::class)->group(function () {
+        Route::put('{proposal}', 'update')->name('update');
+        Route::post('{proposal}/accept', 'accept')->name('accept');
+        Route::delete('{proposal}', 'destroy')->name('destroy');
     });
     Route::inertia('settings', 'settings/Index')->name('settings.index');
     Route::prefix('settings/helper')->name('helpers.')->controller(HelperController::class)->group(function () {

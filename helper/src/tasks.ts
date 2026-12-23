@@ -11,6 +11,12 @@ export const aiTasks: Record<string, Record<number, AiTask>> = {
     ai_check: {
         1: (input) => ({ instructions: String(input['prompt']) }),
     },
+    read_cv: {
+        1: ({ instructions, cv }) => ({
+            instructions: String(instructions),
+            data: { cv: String(cv) },
+        }),
+    },
     tailor_application: {
         1: tailorApplication,
         // Adds the version to start from, when the person asked for a change.

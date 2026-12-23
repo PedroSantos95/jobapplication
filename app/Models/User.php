@@ -38,6 +38,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     protected $attributes = ['is_admin' => false];
 
+    protected static function booted(): void
+    {
+        // The database deletes the records, but knows nothing of the files.
+        static::deleted(fn (self $user) => CareerImport::disk()->deleteDirectory(CareerImport::folder($user->id)));
+    }
+
     /**
      * An account created with Google has no password until its owner sets one.
      */
