@@ -38,6 +38,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('applications', 'index')->name('index');
         Route::get('applications/{application}', 'show')->whereNumber('application')->name('show');
         Route::post('applications/{application}/drafts', 'again')->whereNumber('application')->name('again');
+        Route::post('applications/{application}/edits', 'edit')->whereNumber('application')->name('edit');
+        Route::post('applications/{application}/restore', 'restore')->whereNumber('application')->name('restore');
+        Route::post('applications/{application}/approval', 'approve')->whereNumber('application')->name('approve');
+        Route::delete('applications/{application}/approval', 'reopen')->whereNumber('application')->name('reopen');
         Route::post('jobs/{job}/application', 'store')->whereNumber('job')->name('store');
     });
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');

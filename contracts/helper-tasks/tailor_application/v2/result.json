@@ -1,0 +1,182 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:tailor_application:v2:result",
+    "type": "object",
+    "properties": {
+        "cv": {
+            "type": "object",
+            "properties": {
+                "summary": {
+                    "description": "Two or three sentences at the top of the CV.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/line" },
+                    "minItems": 1,
+                    "maxItems": 4
+                },
+                "experiences": {
+                    "description": "The jobs to show, by the id of the experience. The app adds role, employer, location and dates.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/entry" },
+                    "maxItems": 30
+                },
+                "projects": {
+                    "description": "The projects worth showing for this job, by id. The app adds name, dates and link.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/entry" },
+                    "maxItems": 20
+                },
+                "education": {
+                    "description": "The courses to show, by id. The app adds qualification, institution and dates. Lines are optional.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/entry" },
+                    "maxItems": 20
+                },
+                "skills": {
+                    "description": "The skills that matter for this job, the most relevant first.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/named" },
+                    "maxItems": 40
+                },
+                "languages": {
+                    "description": "Spoken languages. The app adds the level.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/named" },
+                    "maxItems": 20
+                },
+                "certification_ids": {
+                    "description": "The certifications to show, by id. The app adds everything else.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/id" },
+                    "maxItems": 30
+                }
+            },
+            "required": [
+                "summary",
+                "experiences",
+                "projects",
+                "education",
+                "skills",
+                "languages",
+                "certification_ids"
+            ],
+            "additionalProperties": false
+        },
+        "letter": {
+            "description": "The cover letter without greeting, closing or signature, which the app adds.",
+            "type": "object",
+            "properties": {
+                "paragraphs": { "$ref": "#/$defs/paragraphs" }
+            },
+            "required": ["paragraphs"],
+            "additionalProperties": false
+        },
+        "email": {
+            "description": "The short email that carries the CV and the letter, without greeting, closing or signature.",
+            "type": "object",
+            "properties": {
+                "subject": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 200
+                },
+                "paragraphs": { "$ref": "#/$defs/paragraphs" }
+            },
+            "required": ["subject", "paragraphs"],
+            "additionalProperties": false
+        },
+        "missing_requirements": {
+            "description": "What the advert asks for and the profile does not show, one per item, in European Portuguese.",
+            "type": "array",
+            "items": { "type": "string", "pattern": "\\S", "maxLength": 300 },
+            "maxItems": 30
+        }
+    },
+    "required": ["cv", "letter", "email", "missing_requirements"],
+    "additionalProperties": false,
+    "$defs": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "line": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 600
+                },
+                "fact_ids": {
+                    "description": "Every fact the text relies on.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/id" },
+                    "minItems": 1,
+                    "maxItems": 20
+                }
+            },
+            "required": ["text", "fact_ids"],
+            "additionalProperties": false
+        },
+        "sentence": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 600
+                },
+                "fact_ids": {
+                    "description": "Every fact the sentence relies on. Empty only when it says nothing about the person.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/id" },
+                    "maxItems": 20
+                }
+            },
+            "required": ["text", "fact_ids"],
+            "additionalProperties": false
+        },
+        "paragraphs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "sentences": {
+                        "type": "array",
+                        "items": { "$ref": "#/$defs/sentence" },
+                        "minItems": 1,
+                        "maxItems": 10
+                    }
+                },
+                "required": ["sentences"],
+                "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 6
+        },
+        "entry": {
+            "type": "object",
+            "properties": {
+                "fact_id": { "$ref": "#/$defs/id" },
+                "lines": {
+                    "description": "Each relies on this entry or on facts inside it.",
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/line" },
+                    "maxItems": 10
+                }
+            },
+            "required": ["fact_id", "lines"],
+            "additionalProperties": false
+        },
+        "named": {
+            "type": "object",
+            "properties": {
+                "fact_id": { "$ref": "#/$defs/id" },
+                "name": {
+                    "description": "The name exactly as in the profile, or its plain translation.",
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 255
+                }
+            },
+            "required": ["fact_id", "name"],
+            "additionalProperties": false
+        }
+    }
+}

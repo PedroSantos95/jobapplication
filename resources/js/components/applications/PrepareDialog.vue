@@ -15,6 +15,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { canAsk, draftLanguages } from '@/lib/applications';
 import type { DraftLanguage, Readiness } from '@/lib/applications';
 import { t } from '@/lib/i18n';
@@ -28,19 +29,30 @@ const props = defineProps<{
     url: string;
     language: DraftLanguage;
     readiness: Readiness;
+    /** Whether to ask what to change in the version there is. */
+    canRequest?: boolean;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
 
 const language = ref<string>(props.language);
+const request = ref('');
 const processing = ref(false);
 
-watch(open, (now) => now && (language.value = props.language));
+watch(open, (now) => {
+    if (now) {
+        language.value = props.language;
+        request.value = '';
+    }
+});
 
 function submit(): void {
     router.post(
         props.url,
-        { language: language.value },
+        {
+            language: language.value,
+            ...(props.canRequest ? { request: request.value } : {}),
+        },
         {
             onStart: () => (processing.value = true),
             onFinish: () => {
@@ -109,6 +121,24 @@ function submit(): void {
                         t('applications.helper_away')
                     }}</AlertDescription>
                 </Alert>
+                <div v-if="canRequest" class="grid gap-2">
+                    <Label for="draft-request">{{
+                        t('applications.field.request')
+                    }}</Label>
+                    <Textarea
+                        id="draft-request"
+                        v-model="request"
+                        rows="2"
+                        maxlength="300"
+                        aria-describedby="draft-request-help"
+                    />
+                    <p
+                        id="draft-request-help"
+                        class="text-sm text-muted-foreground"
+                    >
+                        {{ t('applications.request_help') }}
+                    </p>
+                </div>
                 <div class="grid gap-2">
                     <Label for="draft-language">{{
                         t('applications.field.language')

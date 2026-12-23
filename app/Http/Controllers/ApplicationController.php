@@ -2,18 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ApplicationApprovals;
 use App\Actions\PrepareApplication;
+use App\Actions\SaveApplicationDraft;
+use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Exceptions\ApplicationNotReady;
+use App\Exceptions\ApplicationRefused;
 use App\HelperTasks\HelperTaskQueue;
+use App\Http\Requests\ApplicationEditRequest;
 use App\Models\Application;
 use App\Models\ApplicationDraft;
 use App\Models\JobPosting;
 use App\Support\DraftChecks;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,28 +43,42 @@ class ApplicationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Application $application, HelperTaskQueue $queue): Response
+    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals): Response
     {
         Gate::authorize('view', $application);
 
         // So the request does not look like it is going after its helper is gone.
         $queue->releaseExpired();
 
-        $drafts = $application->drafts()->select(['id', 'application_id', 'user_id', 'version', 'language', 'created_at'])->get();
+        $drafts = $application->drafts()->select(['id', 'application_id', 'user_id', 'version', 'language', 'edited_from', 'request', 'created_at'])->get();
         $wanted = $request->query('version');
         $shown = $wanted === null ? $drafts->first() : $drafts->firstWhere('version', (int) $wanted) ?? abort(404);
         $draft = $shown === null ? null : ApplicationDraft::query()->findOrFail($shown->id);
         $draft?->setRelation('application', $application);
+        $approved = $approvals->approvedDraft($application);
 
         return Inertia::render('applications/Show', [
-            'application' => $application->only([
-                'id', 'job_posting_id', 'state', 'language', 'job_title', 'job_company', 'job_url', 'created_at',
-            ]),
+            'application' => [
+                ...$application->only([
+                    'id', 'job_posting_id', 'language', 'job_title', 'job_company', 'job_url', 'job_description', 'created_at',
+                ]),
+                // An approval that no longer fits the content does not count.
+                'state' => $application->state === ApplicationState::Approved && $approved === null
+                    ? ApplicationState::InReview
+                    : $application->state,
+                'editable' => $application->state->isEditable(),
+            ],
+            'approval' => $approved === null ? null : [
+                'version' => $approved->version,
+                'approved_at' => $application->approval?->approved_at,
+                'approved_by' => $application->approval?->user->name,
+            ],
             'task' => $application->helperTask?->only(['state', 'error_code']),
-            'versions' => $drafts->map(fn (ApplicationDraft $draft) => $draft->only(['version', 'language', 'created_at'])),
+            'versions' => $drafts->map(fn (ApplicationDraft $draft) => $draft->only(['version', 'language', 'edited_from', 'request', 'created_at'])),
             'draft' => $draft === null ? null : [
                 'version' => $draft->version,
                 'content' => $draft->content,
+                'facts' => $draft->facts,
                 'checks' => DraftChecks::of($draft),
             ],
             'readiness' => $this->applications->readiness(),
@@ -82,16 +104,86 @@ class ApplicationController extends Controller
     {
         Gate::authorize('update', $application);
         $language = $this->language($request);
+        $data = $request->validate(
+            ['request' => ['nullable', 'string', 'max:300']],
+            attributes: ['request' => __('applications.field.request')],
+        );
+        $wanted = Str::squish($data['request'] ?? '');
 
         try {
-            if (! $this->applications->again($application, $language)) {
+            if (! $this->applications->again($application, $language, $wanted === '' ? null : $wanted)) {
                 $this->toast('info', __('applications.already_asked'));
             }
         } catch (ApplicationNotReady) {
             $this->toast('error', __('applications.not_ready'));
+        } catch (ApplicationRefused $refused) {
+            $this->toast('error', __("applications.refused.{$refused->reason}"));
         }
 
         // Without the version in the address, so the new one shows up.
+        return to_route('applications.show', $application);
+    }
+
+    public function edit(ApplicationEditRequest $request, Application $application, SaveApplicationDraft $drafts): RedirectResponse
+    {
+        $changes = $request->validated();
+
+        try {
+            $draft = $drafts->edit($application, (int) $changes['version'], (int) $changes['latest'], Arr::only($changes, ['cv', 'letter', 'email']));
+        } catch (ApplicationRefused $refused) {
+            // As an error of the form, so what was typed stays on the screen.
+            throw ValidationException::withMessages(['version' => __("applications.refused.{$refused->reason}")]);
+        }
+
+        $this->toast('success', __('applications.saved', ['version' => $draft->version]));
+
+        return to_route('applications.show', $application);
+    }
+
+    /**
+     * Make an older version the newest one again.
+     */
+    public function restore(Request $request, Application $application, SaveApplicationDraft $drafts): RedirectResponse
+    {
+        Gate::authorize('update', $application);
+        $data = $request->validate([
+            'version' => ['required', 'integer', 'min:1'],
+            'latest' => ['required', 'integer', 'min:1'],
+        ]);
+
+        try {
+            $drafts->edit($application, (int) $data['version'], (int) $data['latest']);
+        } catch (ApplicationRefused $refused) {
+            $this->toast('error', __("applications.refused.{$refused->reason}"));
+        }
+
+        return to_route('applications.show', $application);
+    }
+
+    public function approve(Request $request, Application $application, ApplicationApprovals $approvals): RedirectResponse
+    {
+        Gate::authorize('update', $application);
+        $data = $request->validate(['version' => ['required', 'integer', 'min:1']]);
+
+        try {
+            $approvals->approve($application, (int) $data['version']);
+        } catch (ApplicationRefused $refused) {
+            $this->toast('error', __("applications.refused.{$refused->reason}"));
+        }
+
+        return to_route('applications.show', $application);
+    }
+
+    public function reopen(Application $application, ApplicationApprovals $approvals): RedirectResponse
+    {
+        Gate::authorize('update', $application);
+
+        try {
+            $approvals->remove($application);
+        } catch (ApplicationRefused $refused) {
+            $this->toast('error', __("applications.refused.{$refused->reason}"));
+        }
+
         return to_route('applications.show', $application);
     }
 

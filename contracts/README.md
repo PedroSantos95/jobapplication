@@ -7,7 +7,7 @@ How the web app and the desktop helper work together. Both read the JSON Schemas
 `helper-tasks/<type>/v<version>/input.json` and `result.json`, in JSON Schema 2020-12. A change that an older helper or a waiting task would not fit is a new version in a new folder. Keep the old folder while tasks of that version may exist. An accepted input or result is always a JSON object.
 
 - `ai_check` asks a harmless question, to show that the helper and the person's AI work.
-- `tailor_application` writes a CV, a letter and an email for one job. The AI gets `instructions` as they are, and `job` and `profile` marked as data. It never gets `contact`. The web app refuses a result that names a fact outside `profile` or puts a line under the wrong job.
+- `tailor_application` writes a CV, a letter and an email for one job. The AI gets `instructions` as they are, and `job` and `profile` marked as data. It never gets `contact`. The web app refuses a result that names a fact outside `profile` or puts a line under the wrong job. Version 2 adds two optional fields to the input: `request`, what the person asked to change, already part of `instructions`, and `previous`, the text of the newest version, which goes to the AI as data. The result is the same as in version 1.
 
 ## Linking
 

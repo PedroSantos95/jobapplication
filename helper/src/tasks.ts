@@ -12,16 +12,39 @@ export const aiTasks: Record<string, Record<number, AiTask>> = {
         1: (input) => ({ instructions: String(input['prompt']) }),
     },
     tailor_application: {
-        // The contact stays out: the web app writes it into the documents.
-        1: ({ instructions, job, profile }) => ({
-            instructions: String(instructions),
-            data: {
-                job: advert(job as Record<string, string>),
-                profile: JSON.stringify(profile, null, 1),
-            },
-        }),
+        1: tailorApplication,
+        // Adds the version to start from, when the person asked for a change.
+        2: (input) => {
+            const { instructions, data } = tailorApplication(input);
+            const previous = input['previous'];
+
+            return {
+                instructions,
+                data:
+                    previous === undefined
+                        ? data
+                        : { ...data, previous: asText(previous) },
+            };
+        },
     },
 };
+
+/** The contact stays out: the web app writes it into the documents. */
+function tailorApplication(input: Record<string, unknown>): Prompt {
+    return {
+        instructions: String(input['instructions']),
+        data: {
+            job: advert(input['job'] as Record<string, string>),
+            profile: JSON.stringify(input['profile'], null, 1),
+        },
+    };
+}
+
+function asText(previous: unknown): string {
+    return Object.entries(previous as Record<string, string>)
+        .map(([name, text]) => `# ${name}\n\n${text}`)
+        .join('\n\n');
+}
 
 function advert({ title, company, description }: Record<string, string>) {
     return `${title}\n${company}\n\n${description}`;

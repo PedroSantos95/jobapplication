@@ -6,9 +6,11 @@ use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Enums\HelperTaskState;
 use App\Exceptions\ApplicationNotReady;
+use App\Exceptions\ApplicationRefused;
 use App\HelperTasks\HelperTaskQueue;
 use App\HelperTasks\TailorApplication;
 use App\Models\Application;
+use App\Models\ApplicationDraft;
 use App\Models\CareerProfile;
 use App\Models\Helper;
 use App\Models\HelperTask;
@@ -26,7 +28,7 @@ class PrepareApplication
     /** A helper at work asks for tasks at least every 30 seconds. */
     private const int HELPER_AWAY_AFTER_MINUTES = 2;
 
-    public function __construct(private HelperTaskQueue $queue) {}
+    public function __construct(private HelperTaskQueue $queue, private ApplicationApprovals $approvals) {}
 
     /**
      * What stands in the way. Missing facts and no linked helper stop a
@@ -88,20 +90,25 @@ class PrepareApplication
 
     /**
      * Ask for one more version. False while the last request is still going.
+     * With a request the AI starts from the newest version, and without one
+     * from the profile alone. Asking removes the approval.
+     *
+     * @param  string|null  $request  What to change, in the words of the person
      *
      * @throws ApplicationNotReady
+     * @throws ApplicationRefused
      */
-    public function again(Application $application, DraftLanguage $language): bool
+    public function again(Application $application, DraftLanguage $language, ?string $request = null): bool
     {
         $this->ensureReady();
         $this->queue->releaseExpired();
 
-        return DB::transaction(function () use ($application, $language): bool {
+        return DB::transaction(function () use ($application, $language, $request): bool {
             // One request at a time, so a double click asks once.
-            $application = Application::query()->lockForUpdate()->findOrFail($application->id);
+            $application = $application->lockForChange();
             $last = $application->helperTask;
 
-            if ($last !== null && in_array($last->state, [HelperTaskState::Queued, HelperTaskState::Running], true)) {
+            if ($application->isBeingWritten()) {
                 return false;
             }
 
@@ -109,34 +116,33 @@ class PrepareApplication
                 $this->queue->cancel($last);
             }
 
-            $this->ask($application, $language);
+            $this->approvals->remove($application);
+            $this->ask($application->refresh(), $language, $request);
 
             return true;
         });
     }
 
-    private function ask(Application $application, DraftLanguage $language): void
+    private function ask(Application $application, DraftLanguage $language, ?string $request = null): void
     {
         $application->update([
             'language' => $language,
-            'helper_task_id' => $this->addTask($application, $language)->id,
+            'helper_task_id' => $this->addTask($application, $language, $request)->id,
         ]);
     }
 
-    private function addTask(Application $application, DraftLanguage $language): HelperTask
+    private function addTask(Application $application, DraftLanguage $language, ?string $request): HelperTask
     {
-        $version = TailorApplication::PROMPT_VERSION;
+        $previous = $request === null ? null : $application->drafts()->first();
         $profile = CareerProfile::current()->confirmedData();
 
         return $this->queue->add(TailorApplication::NAME, [
             'application_id' => $application->id,
             'language' => $language->value,
-            'prompt_version' => $version,
-            'instructions' => str_replace(
-                ':language',
-                $language->promptName(),
-                trim(File::get(resource_path('prompts/'.TailorApplication::NAME."/v{$version}.md"))),
-            ),
+            'prompt_version' => TailorApplication::PROMPT_VERSION,
+            'instructions' => $this->instructions($language, $request),
+            ...($request === null ? [] : ['request' => $request]),
+            ...($previous === null ? [] : ['previous' => $this->asText($previous)]),
             'job' => [
                 'title' => $application->job_title,
                 'company' => $application->job_company,
@@ -150,6 +156,50 @@ class PrepareApplication
                 'contact' => Arr::only($profile['contact'], ['id', 'location']),
             ],
         ]);
+    }
+
+    private function instructions(DraftLanguage $language, ?string $request): string
+    {
+        $file = resource_path('prompts/'.TailorApplication::NAME.'/v'.TailorApplication::PROMPT_VERSION.'.md');
+        [$always, $onRequest] = explode('<!-- only when the person asked for changes -->', File::get($file));
+
+        return strtr(trim($always).($request === null ? '' : "\n\n".trim($onRequest)), [
+            ':language' => $language->promptName(),
+            ':request' => (string) $request,
+        ]);
+    }
+
+    /**
+     * A version for the AI to start from, without contacts or signature.
+     *
+     * @return array{cv: string, letter: string, email: string}
+     */
+    private function asText(ApplicationDraft $draft): array
+    {
+        ['cv' => $cv, 'letter' => $letter, 'email' => $email] = $draft->content;
+        $join = fn (array $texts) => implode(' ', array_column($texts, 'text'));
+        $body = fn (array $message) => implode("\n\n", array_map($join, $message['paragraphs']));
+        $names = fn (string $section) => implode(', ', array_column($cv[$section], 'name'));
+        $blocks = ["summary: {$join($cv['summary'])}"];
+
+        foreach (['experiences' => ['role', 'employer'], 'projects' => ['name'], 'education' => ['qualification', 'institution']] as $section => $fields) {
+            foreach ($cv[$section] as $entry) {
+                $blocks[] = implode("\n- ", [
+                    "{$section}: ".implode(', ', Arr::only($entry, $fields)),
+                    ...array_column($entry['lines'], 'text'),
+                ]);
+            }
+        }
+
+        foreach (['skills', 'languages', 'certifications'] as $section) {
+            $blocks[] = "{$section}: {$names($section)}";
+        }
+
+        return [
+            'cv' => implode("\n\n", $blocks),
+            'letter' => $body($letter),
+            'email' => "{$email['subject']}\n\n{$body($email)}",
+        ];
     }
 
     private function ensureReady(): void

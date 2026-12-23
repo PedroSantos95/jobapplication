@@ -56,7 +56,7 @@ await test('a task is taken, answered and finished', async (context) => {
         path: '/api/helper/v1/tasks/next',
         body: {
             capabilities: ['ai'],
-            versions: { ai_check: [1], tailor_application: [1] },
+            versions: { ai_check: [1], tailor_application: [1, 2] },
         },
         token: `Bearer ${TOKEN}`,
     });
@@ -100,6 +100,32 @@ await test('an application gives Claude the advert as data and no contacts', asy
     // Windows allows 32,767 characters for the whole command.
     assert.ok(args.join(' ').length < 16_000);
     assert.match(args.at(-1)!, /missing_requirements/);
+});
+
+await test('a request for changes gives Claude the earlier version as data', async (context) => {
+    const { app, claude } = await startWorker(context, 'good', [
+        {
+            ...task('a'),
+            type: 'tailor_application',
+            version: 2,
+            input: {
+                application_id: 1,
+                instructions: 'Pedido: «mais curto»',
+                request: 'mais curto',
+                previous: { cv: 'Linha antiga', letter: 'Carta', email: 'E' },
+                contact: { id: 'c', email: 'ana@example.com' },
+                profile: { summary: { id: 'facto-1', text: 'Programadora.' } },
+                job: { title: 'Vaga', company: 'Empresa', description: 'X' },
+            },
+        },
+    ]);
+    await until(() => app.of('result').length === 1, 'the result');
+
+    const { input } = claude.calls()[0]!;
+    assert.equal(input.split('<data-')[0], 'Pedido: «mais curto»\n\n');
+    assert.match(input, /name="previous">\n# cv\n\nLinha antiga/);
+    assert.match(input, /name="profile">[^<]*facto-1/);
+    assert.doesNotMatch(input, /ana@example\.com/);
 });
 
 for (const [mode, state, code] of [

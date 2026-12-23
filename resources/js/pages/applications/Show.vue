@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { Head, Link, usePoll } from '@inertiajs/vue3';
-import { Briefcase, CircleAlert, RotateCcw } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { Head, Link, router, usePoll } from '@inertiajs/vue3';
+import {
+    Briefcase,
+    CircleAlert,
+    CircleCheck,
+    Lock,
+    Pencil,
+    RotateCcw,
+} from '@lucide/vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import ApprovalPanel from '@/components/applications/ApprovalPanel.vue';
 import DraftChecks from '@/components/applications/DraftChecks.vue';
 import DraftCv from '@/components/applications/DraftCv.vue';
+import DraftEditor from '@/components/applications/DraftEditor.vue';
 import DraftMessage from '@/components/applications/DraftMessage.vue';
+import JobAdvert from '@/components/applications/JobAdvert.vue';
+import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -14,21 +25,24 @@ import { Spinner } from '@/components/ui/spinner';
 import { stoppedReason } from '@/lib/applications';
 import type {
     Application,
+    Approval,
     Draft,
     DraftVersion,
     Readiness,
+    ScreenPart,
 } from '@/lib/applications';
 import { formatMoment } from '@/lib/dates';
 import { isActive } from '@/lib/helperTasks';
 import type { HelperTask } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
-import { again, index, show } from '@/routes/applications';
+import { again, index, restore, show } from '@/routes/applications';
 import { show as showJob } from '@/routes/jobs';
 
 const props = defineProps<{
     application: Application;
     task: Pick<HelperTask, 'state' | 'error_code'> | null;
     versions: DraftVersion[];
+    approval: Approval | null;
     draft: Draft | null;
     readiness: Readiness;
 }>();
@@ -43,6 +57,42 @@ const asking = ref(false);
 const working = computed(() => props.task !== null && isActive(props.task));
 const stopped = computed(() => stoppedReason(props.task));
 
+const latest = computed(() => props.versions[0]?.version ?? 0);
+const isLatest = computed(() => props.draft?.version === latest.value);
+
+const part = ref<ScreenPart>('cv');
+const editing = ref(false);
+const processing = ref(false);
+const page = ref<HTMLElement>();
+
+/** The buttons change places, so say where the keyboard goes next. */
+async function setEditing(now: boolean): Promise<void> {
+    editing.value = now;
+
+    // The advert has nothing to change.
+    if (now && part.value === 'job') {
+        part.value = 'cv';
+    }
+
+    await nextTick();
+    const inputs = page.value?.querySelectorAll<HTMLElement>(
+        now ? '[data-test="editor"] input' : '[data-test="edit"]',
+    );
+    // On a phone the other parts are hidden.
+    [...(inputs ?? [])].find((input) => input.offsetParent !== null)?.focus();
+}
+
+function restoreShown(): void {
+    router.post(
+        restore(props.application.id).url,
+        { version: props.draft?.version, latest: latest.value },
+        {
+            onStart: () => (processing.value = true),
+            onFinish: () => (processing.value = false),
+        },
+    );
+}
+
 const poll = usePoll(4000, {}, { autoStart: false });
 watch(working, (now) => (now ? poll.start() : poll.stop()), {
     immediate: true,
@@ -52,16 +102,25 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
 <template>
     <Head :title="application.job_title" />
 
-    <div class="w-full max-w-3xl px-4 py-6 wrap-anywhere">
+    <div ref="page" class="w-full max-w-6xl px-4 py-6 wrap-anywhere">
         <Heading
             :title="application.job_title"
             :description="application.job_company"
         />
 
         <div class="mb-6 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{{
-                t(`applications.state.${application.state}`)
-            }}</Badge>
+            <Badge variant="secondary" data-test="state">
+                <CircleCheck v-if="approval" />
+                {{ t(`applications.state.${application.state}`) }}
+            </Badge>
+            <Button
+                v-if="draft && isLatest && application.editable && !editing"
+                data-test="edit"
+                @click="setEditing(true)"
+            >
+                <Pencil />
+                {{ t('applications.edit') }}
+            </Button>
             <Button
                 v-if="application.job_posting_id !== null"
                 variant="outline"
@@ -72,7 +131,11 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                     {{ t('applications.view_job') }}
                 </Link>
             </Button>
-            <Button v-if="!working" variant="outline" @click="asking = true">
+            <Button
+                v-if="!working && !editing && application.editable"
+                variant="outline"
+                @click="asking = true"
+            >
                 <RotateCcw />
                 {{ t('applications.again') }}
             </Button>
@@ -85,7 +148,15 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
             :url="again(application.id).url"
             :language="application.language"
             :readiness="readiness"
+            :can-request="versions.length > 0"
         />
+
+        <Alert v-if="!application.editable" class="mb-6" data-test="sent">
+            <Lock />
+            <AlertDescription class="text-foreground">{{
+                t('applications.sent_notice')
+            }}</AlertDescription>
+        </Alert>
 
         <div aria-live="polite">
             <Alert v-if="working" class="mb-6" data-test="working">
@@ -118,7 +189,7 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
         </div>
 
         <nav
-            v-if="versions.length > 1"
+            v-if="versions.length > 1 && !editing"
             class="mb-6 flex flex-wrap gap-2"
             :aria-label="t('applications.versions')"
         >
@@ -147,54 +218,143 @@ watch(working, (now) => (now ? poll.start() : poll.stop()), {
                     }}</span>
                     <span class="text-xs font-normal text-muted-foreground">{{
                         t('applications.version_details', {
+                            author:
+                                item.edited_from === null
+                                    ? t('applications.version_ai')
+                                    : t('applications.version_edited', {
+                                          version: item.edited_from,
+                                      }),
                             language: t(
                                 `applications.language.${item.language}`,
                             ),
                             time: formatMoment(item.created_at),
                         })
                     }}</span>
+                    <span
+                        v-if="item.request"
+                        class="text-left text-xs font-normal whitespace-normal text-muted-foreground"
+                        >{{
+                            t('applications.version_request', {
+                                request: item.request,
+                            })
+                        }}</span
+                    >
                 </Link>
             </Button>
         </nav>
 
         <template v-if="draft">
+            <Alert v-if="!isLatest" class="mb-6" data-test="old-version">
+                <CircleAlert />
+                <AlertDescription class="text-foreground">
+                    <p>{{ t('applications.old_version') }}</p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" as-child>
+                            <Link :href="show(application.id)">{{
+                                t('applications.open_newest')
+                            }}</Link>
+                        </Button>
+                        <Button
+                            v-if="application.editable"
+                            variant="outline"
+                            size="sm"
+                            :disabled="processing"
+                            @click="restoreShown"
+                            >{{ t('applications.use_version') }}</Button
+                        >
+                    </div>
+                </AlertDescription>
+            </Alert>
+
             <DraftChecks
+                class="mb-6"
                 :missing-requirements="draft.content.missing_requirements"
                 :checks="draft.checks"
             />
 
-            <section class="mt-8 border-t pt-6" aria-labelledby="draft-cv">
-                <h3 id="draft-cv" class="mb-4 text-base font-medium">
-                    {{ t('applications.part.cv') }}
-                </h3>
-                <DraftCv :cv="draft.content.cv" data-test="draft-cv" />
-            </section>
+            <PartTabs v-model="part" />
 
-            <section class="mt-8 border-t pt-6" aria-labelledby="draft-letter">
-                <h3 id="draft-letter" class="mb-4 text-base font-medium">
-                    {{ t('applications.part.letter') }}
-                </h3>
-                <DraftMessage
-                    :message="draft.content.letter"
-                    data-test="draft-letter"
+            <DraftEditor
+                v-if="editing"
+                :application-id="application.id"
+                :draft="draft"
+                :latest="latest"
+                :approved="approval !== null"
+                :part="part"
+                @close="setEditing(false)"
+                @part="part = $event"
+            >
+                <JobAdvert
+                    :class="{ 'max-lg:hidden': part !== 'job' }"
+                    :description="application.job_description"
                 />
-            </section>
+            </DraftEditor>
 
-            <section class="mt-8 border-t pt-6" aria-labelledby="draft-email">
-                <h3 id="draft-email" class="mb-4 text-base font-medium">
-                    {{ t('applications.part.email') }}
-                </h3>
-                <p class="mb-4 text-sm">
-                    <span class="text-muted-foreground"
-                        >{{ t('applications.subject') }}:</span
+            <div v-else class="grid items-start gap-6 lg:grid-cols-2">
+                <section
+                    class="rounded-xl border p-4"
+                    :class="{ 'max-lg:hidden': part !== 'cv' }"
+                    aria-labelledby="draft-cv"
+                >
+                    <h3 id="draft-cv" class="mb-4 text-base font-medium">
+                        {{ t('applications.part.cv') }}
+                    </h3>
+                    <DraftCv :draft="draft" data-test="draft-cv" />
+                </section>
+
+                <div class="space-y-6">
+                    <section
+                        class="rounded-xl border p-4"
+                        :class="{ 'max-lg:hidden': part !== 'letter' }"
+                        aria-labelledby="draft-letter"
                     >
-                    {{ draft.content.email.subject }}
-                </p>
-                <DraftMessage
-                    :message="draft.content.email"
-                    data-test="draft-email"
-                />
-            </section>
+                        <h3
+                            id="draft-letter"
+                            class="mb-4 text-base font-medium"
+                        >
+                            {{ t('applications.part.letter') }}
+                        </h3>
+                        <DraftMessage
+                            :message="draft.content.letter"
+                            data-test="draft-letter"
+                        />
+                    </section>
+
+                    <section
+                        class="rounded-xl border p-4"
+                        :class="{ 'max-lg:hidden': part !== 'email' }"
+                        aria-labelledby="draft-email"
+                    >
+                        <h3 id="draft-email" class="mb-4 text-base font-medium">
+                            {{ t('applications.part.email') }}
+                        </h3>
+                        <p class="mb-4 text-sm">
+                            <span class="text-muted-foreground"
+                                >{{ t('applications.subject') }}:</span
+                            >
+                            {{ draft.content.email.subject }}
+                        </p>
+                        <DraftMessage
+                            :message="draft.content.email"
+                            data-test="draft-email"
+                        />
+                    </section>
+
+                    <JobAdvert
+                        :class="{ 'max-lg:hidden': part !== 'job' }"
+                        :description="application.job_description"
+                    />
+                </div>
+            </div>
+
+            <ApprovalPanel
+                v-if="isLatest && !editing && application.editable"
+                class="mt-6"
+                :application-id="application.id"
+                :version="draft.version"
+                :approval="approval"
+                :working="working"
+            />
         </template>
     </div>
 </template>

@@ -1,9 +1,10 @@
+import { toFormValue } from './careerFacts.ts';
 import type { CareerFact, MissingItem } from './careerFacts.ts';
 import { taskError } from './helperTasks.ts';
 import type { HelperTask } from './helperTasks.ts';
 import { t } from './i18n.ts';
 
-export type ApplicationState = 'draft' | 'in_review' | 'approved';
+export type ApplicationState = 'draft' | 'in_review' | 'approved' | 'sent';
 export type DraftLanguage = 'pt' | 'en';
 export type DraftPart = 'cv' | 'letter' | 'email';
 
@@ -24,12 +25,26 @@ export type ApplicationSummary = {
 export type Application = ApplicationSummary & {
     job_posting_id: number | null;
     job_url: string | null;
+    job_description: string;
     language: DraftLanguage;
+    /** False once it was sent. */
+    editable: boolean;
+};
+
+/** Only for an approval that still fits the newest version. */
+export type Approval = {
+    version: number;
+    approved_at: string;
+    approved_by: string;
 };
 
 export type DraftVersion = {
     version: number;
     language: DraftLanguage;
+    /** The version the person changed. Null when the AI wrote it. */
+    edited_from: number | null;
+    /** What the person asked the AI to change. */
+    request: string | null;
     created_at: string;
 };
 
@@ -78,8 +93,12 @@ export type DraftChecks = {
 export type Draft = {
     version: number;
     content: DraftContent;
+    /** Every fact the AI could use, by ID. */
+    facts: Record<string, DraftFact>;
     checks: DraftChecks;
 };
+
+export type DraftFact = Pick<CareerFact, 'kind' | 'parent_id' | 'data'>;
 
 export const draftLanguages = (['pt', 'en'] as const).map((value) => ({
     value,
@@ -112,3 +131,157 @@ export function stoppedReason(
         ? t('applications.task_cancelled')
         : taskError(task.error_code);
 }
+
+/** The sections with text to change, as `DraftEdits` accepts them. */
+export const editableFields = {
+    experiences: ['role', 'employer', 'location'],
+    projects: ['name'],
+    education: ['qualification', 'institution'],
+    skills: ['name'],
+    languages: ['name'],
+    certifications: ['name', 'issuer'],
+} as const;
+
+export const contactFields = ['name', 'email', 'phone', 'location'] as const;
+
+export type EditableSection = keyof typeof editableFields;
+type EditableMessage = Record<
+    'greeting' | 'body' | 'closing' | 'signature',
+    string
+>;
+
+/** The texts of a version as plain text, for the form and its request. */
+export type EditableDraft = {
+    cv: {
+        contact: Record<string, string>;
+        summary: string;
+    } & Record<EditableSection, Record<string, string>[]>;
+    letter: EditableMessage;
+    email: EditableMessage & { subject: string };
+};
+
+export function toEditable(content: DraftContent): EditableDraft {
+    const { cv, letter, email } = content;
+    const section = (name: EditableSection) =>
+        cv[name].map((item) => ({
+            fact_id: item.fact_id,
+            ...Object.fromEntries(
+                editableFields[name].map((field) => [
+                    field,
+                    toFormValue(item[field]),
+                ]),
+            ),
+            ...('lines' in item
+                ? {
+                      lines: (item.lines as SourcedText[])
+                          .map((line) => line.text)
+                          .join('\n'),
+                  }
+                : {}),
+        }));
+    const message = (from: DraftMessage): EditableMessage => ({
+        greeting: from.greeting,
+        body: from.paragraphs.map(paragraphText).join('\n\n'),
+        closing: from.closing,
+        signature: from.signature,
+    });
+
+    return {
+        cv: {
+            contact: Object.fromEntries(
+                contactFields.map((field) => [
+                    field,
+                    toFormValue(cv.contact[field]),
+                ]),
+            ),
+            summary: paragraphText(cv.summary),
+            experiences: section('experiences'),
+            projects: section('projects'),
+            education: section('education'),
+            skills: section('skills'),
+            languages: section('languages'),
+            certifications: section('certifications'),
+        },
+        letter: message(letter),
+        email: { subject: email.subject, ...message(email) },
+    };
+}
+
+/** How a text of the CV differs from the facts it relies on. */
+export type LineMark = 'same' | 'shortened' | 'reworded' | 'unsourced';
+
+/** A text with less than this share of the words of its facts is shorter. */
+const SHORTENED_BELOW = 0.7;
+
+export function lineMark(
+    line: SourcedText,
+    facts: Record<string, DraftFact>,
+): LineMark {
+    if (line.fact_ids.length === 0) {
+        return 'unsourced';
+    }
+
+    const source = line.fact_ids
+        .map((id) =>
+            toFormValue(facts[id]?.data.text ?? facts[id]?.data.description),
+        )
+        .filter((text) => text !== '')
+        .join(' ');
+    const written = wordsOf(line.text);
+    const original = wordsOf(source);
+
+    if (written.join(' ') === original.join(' ')) {
+        return 'same';
+    }
+
+    return written.length < original.length * SHORTENED_BELOW
+        ? 'shortened'
+        : 'reworded';
+}
+
+function wordsOf(text: string): string[] {
+    return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** The facts the AI could use and the CV does not, in the order given. */
+export function leftOutFacts({
+    content: { cv },
+    facts,
+}: Pick<Draft, 'content' | 'facts'>): (DraftFact & { id: string })[] {
+    const entries = [...cv.experiences, ...cv.projects, ...cv.education];
+    const used = new Set([
+        ...[
+            ...entries,
+            ...cv.skills,
+            ...cv.languages,
+            ...cv.certifications,
+            ...cv.links,
+        ].map((item) => item.fact_id),
+        ...[...cv.summary, ...entries.flatMap((entry) => entry.lines)].flatMap(
+            (line) => line.fact_ids,
+        ),
+    ]);
+
+    return Object.entries(facts)
+        .filter(([id, fact]) => fact.kind !== 'contact' && !used.has(id))
+        .map(([id, fact]) => ({ id, ...fact }));
+}
+
+/** The words of a fact that show what it says. */
+export function factText(fact: DraftFact): string {
+    const { role, employer, qualification, institution, name, label, text } =
+        fact.data;
+
+    return [
+        role ?? qualification ?? name ?? label ?? text,
+        employer ?? institution,
+        fact.data.description,
+    ]
+        .map(toFormValue)
+        .filter((part) => part !== '')
+        .join(' · ');
+}
+
+/** The parts of the review screen. On a phone they are tabs. */
+export const screenParts = ['job', 'cv', 'letter', 'email'] as const;
+export type ScreenPart = (typeof screenParts)[number];

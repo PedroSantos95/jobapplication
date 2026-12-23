@@ -1,18 +1,32 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { DraftContent } from '@/lib/applications';
+import { computed, ref } from 'vue';
+import SourcedLine from '@/components/applications/SourcedLine.vue';
+import { Button } from '@/components/ui/button';
+import { factText, leftOutFacts } from '@/lib/applications';
+import type { Draft } from '@/lib/applications';
 import { factDetails, formatPeriod, toFormValue } from '@/lib/careerFacts';
 import type { CareerFactKind } from '@/lib/careerFacts';
 import { t } from '@/lib/i18n';
 
-const props = defineProps<{ cv: DraftContent['cv'] }>();
+const props = defineProps<{ draft: Pick<Draft, 'content' | 'facts'> }>();
+
+const cv = computed(() => props.draft.content.cv);
+const showFacts = ref(false);
+const leftOut = computed(() => leftOutFacts(props.draft));
+
+/** The job of a result, because a result alone does not say where it was. */
+function employerOf(parentId: string | null): string {
+    return parentId === null
+        ? ''
+        : toFormValue(props.draft.facts[parentId]?.data.employer);
+}
 
 const contact = computed(() =>
     [
-        props.cv.contact.email,
-        props.cv.contact.phone,
-        props.cv.contact.location,
-        ...props.cv.links.map((link) => link.url),
+        cv.value.contact.email,
+        cv.value.contact.phone,
+        cv.value.contact.location,
+        ...cv.value.links.map((link) => link.url),
     ]
         .map(toFormValue)
         .filter((value) => value !== ''),
@@ -28,7 +42,7 @@ const sections = computed(() =>
     )
         .map(([name, title, place]) => ({
             name,
-            entries: props.cv[name].map((entry) => ({
+            entries: cv.value[name].map((entry) => ({
                 id: entry.fact_id,
                 title: toFormValue(entry[title]),
                 details: [
@@ -48,7 +62,7 @@ const lists = computed(() =>
     [
         {
             name: 'skills' as const,
-            text: props.cv.skills
+            text: cv.value.skills
                 .map((skill) => toFormValue(skill.name))
                 .join(' · '),
         },
@@ -58,7 +72,7 @@ const lists = computed(() =>
 );
 
 function details(kind: Extract<CareerFactKind, 'language' | 'certification'>) {
-    return props.cv[`${kind}s`]
+    return cv.value[`${kind}s`]
         .map((item) => {
             const more = factDetails({ kind, data: item });
 
@@ -75,7 +89,28 @@ function details(kind: Extract<CareerFactKind, 'language' | 'certification'>) {
             <p class="text-muted-foreground">{{ contact.join(' · ') }}</p>
         </div>
 
-        <p>{{ cv.summary.map((line) => line.text).join(' ') }}</p>
+        <Button
+            variant="outline"
+            size="sm"
+            :aria-pressed="showFacts"
+            @click="showFacts = !showFacts"
+        >
+            {{
+                showFacts
+                    ? t('applications.hide_facts')
+                    : t('applications.show_facts')
+            }}
+        </Button>
+
+        <div class="space-y-1">
+            <SourcedLine
+                v-for="(line, index) in cv.summary"
+                :key="index"
+                :line="line"
+                :facts="draft.facts"
+                :open="showFacts"
+            />
+        </div>
 
         <div v-for="section in sections" :key="section.name" class="space-y-4">
             <h4 class="border-b pb-1 font-medium">
@@ -89,7 +124,11 @@ function details(kind: Extract<CareerFactKind, 'language' | 'certification'>) {
                     class="mt-1 list-disc space-y-1 pl-5"
                 >
                     <li v-for="(line, index) in entry.lines" :key="index">
-                        {{ line.text }}
+                        <SourcedLine
+                            :line="line"
+                            :facts="draft.facts"
+                            :open="showFacts"
+                        />
                     </li>
                 </ul>
             </div>
@@ -101,5 +140,26 @@ function details(kind: Extract<CareerFactKind, 'language' | 'certification'>) {
             </h4>
             <p class="whitespace-pre-line">{{ list.text }}</p>
         </div>
+
+        <details
+            v-if="leftOut.length > 0"
+            class="rounded-lg border border-dashed p-3"
+            data-test="left-out"
+        >
+            <summary class="cursor-pointer font-medium">
+                {{ t('applications.left_out') }} ({{ leftOut.length }})
+            </summary>
+            <ul class="mt-2 list-disc space-y-1 pl-5">
+                <li v-for="fact in leftOut" :key="fact.id">
+                    <span class="text-muted-foreground"
+                        >{{ t(`career_profile.item.${fact.kind}`)
+                        }}<template v-if="employerOf(fact.parent_id)">
+                            ({{ employerOf(fact.parent_id) }})</template
+                        >:</span
+                    >
+                    {{ factText(fact) }}
+                </li>
+            </ul>
+        </details>
     </div>
 </template>

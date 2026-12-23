@@ -11,4 +11,16 @@ enum ApplicationState: string
     case InReview = 'in_review';
 
     case Approved = 'approved';
+
+    /** Nothing sets it yet. */
+    case Sent = 'sent';
+
+    /**
+     * Whether the texts may still change. A new state may not, unless it is
+     * added here.
+     */
+    public function isEditable(): bool
+    {
+        return in_array($this, [self::Draft, self::InReview, self::Approved], true);
+    }
 }

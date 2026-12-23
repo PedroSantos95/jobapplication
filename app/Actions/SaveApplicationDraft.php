@@ -5,14 +5,20 @@ namespace App\Actions;
 use App\Enums\ApplicationState;
 use App\Enums\CareerFactKind;
 use App\Enums\DraftLanguage;
+use App\Exceptions\ApplicationRefused;
 use App\Exceptions\InvalidHelperTaskResult;
 use App\Models\Application;
 use App\Models\ApplicationDraft;
 use App\Models\HelperTask;
+use App\Support\DraftEdits;
 use App\Support\DraftFacts;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Turns the answer of the AI into a new version of an application.
+ * The only place that saves a version of an application: from the answer of the
+ * AI with handle(), or from what the person typed with edit(). A new version
+ * removes the approval of the one before.
  *
  * The AI only picks facts by ID and writes the texts between them. Names,
  * roles, employers, dates, qualifications and contacts are copied here from
@@ -26,10 +32,14 @@ use App\Support\DraftFacts;
  *   `closing` and `signature`. The email also has a `subject`.
  * - `missing_requirements`: what the advert asks for and the profile lacks.
  *
- * A line or sentence is a `text` with the `fact_ids` it relies on.
+ * A line or sentence is a `text` with the `fact_ids` it relies on. After an
+ * edit it may have none, and names, roles and contacts may differ from the
+ * facts. DraftChecks lists both.
  */
 class SaveApplicationDraft
 {
+    public function __construct(private ApplicationApprovals $approvals) {}
+
     /**
      * @param  array<string, mixed>  $result  Fits the result schema
      *
@@ -40,20 +50,78 @@ class SaveApplicationDraft
         $input = json_decode(json_encode($task->input, JSON_THROW_ON_ERROR), true);
         $application = Application::query()->lockForUpdate()->whereKey($input['application_id'])->first()
             ?? throw new InvalidHelperTaskResult('The application is gone.');
+
+        if (! $application->state->isEditable()) {
+            throw new InvalidHelperTaskResult('The application was sent.');
+        }
+
         $language = DraftLanguage::from($input['language']);
         $facts = new DraftFacts($input['contact'], $input['profile']);
 
-        $draft = $application->drafts()->create([
-            'version' => (int) $application->drafts()->max('version') + 1,
+        return $this->add($application, [
             'language' => $language,
             'content' => $this->compose($result, $facts, $language),
             'facts' => $facts->all(),
             'prompt_version' => $input['prompt_version'],
             'provider' => $task->ai_provider,
             'model' => $task->ai_model,
+            'request' => $input['request'] ?? null,
         ]);
+    }
 
-        $application->update(['state' => ApplicationState::InReview]);
+    /**
+     * Save what the person changed as a new version. Without changes, an older
+     * version becomes the newest one again.
+     *
+     * @param  int  $version  The one they started from
+     * @param  int  $latest  The newest one they knew about
+     * @param  array<string, mixed>|null  $changes  As in ApplicationEditRequest
+     * @return ApplicationDraft The newest version, new only if something changed
+     *
+     * @throws ApplicationRefused
+     */
+    public function edit(Application $application, int $version, int $latest, ?array $changes = null): ApplicationDraft
+    {
+        try {
+            return DB::transaction(function () use ($application, $version, $latest, $changes): ApplicationDraft {
+                $application = $application->lockForChange();
+                $newest = $application->drafts()->firstOrFail();
+
+                if ($newest->version !== $latest) {
+                    throw ApplicationRefused::newerVersion();
+                }
+
+                $base = $application->drafts()->where('version', $version)->firstOrFail();
+                $draft = $base->replicate(['request']);
+                $draft->content = $changes === null ? $base->content : DraftEdits::apply($base->content, $changes);
+
+                if ($draft->contentHash() === $newest->contentHash()) {
+                    return $newest;
+                }
+
+                return $this->add($application, [
+                    ...$draft->only(['language', 'content', 'facts', 'prompt_version', 'provider', 'model']),
+                    'edited_from' => $version,
+                ]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another tab saved the same version number in the meantime.
+            throw ApplicationRefused::newerVersion();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function add(Application $application, array $values): ApplicationDraft
+    {
+        $this->approvals->remove($application);
+        $draft = $application->drafts()->create([
+            'version' => (int) $application->drafts()->max('version') + 1,
+            ...$values,
+        ]);
+        // The approval was removed on another copy of the record.
+        $application->refresh()->update(['state' => ApplicationState::InReview]);
 
         return $draft;
     }

@@ -14,8 +14,8 @@ class DraftChecks
 {
     /**
      * - `numbers`: numbers that are not in the facts a text relies on.
-     * - `renamed`: skills and languages with another name than in the profile.
-     * - `unsourced`: sentences of the letter and email that rely on no fact.
+     * - `renamed`: names, roles and contacts that differ from the profile.
+     * - `unsourced`: lines and sentences that rely on no fact.
      *
      * @return array{
      *     numbers: list<array{part: string, text: string, number: string, in_advert: bool}>,
@@ -64,12 +64,17 @@ class DraftChecks
 
         $renamed = [];
 
-        foreach ([...$cv['skills'], ...$cv['languages']] as ['fact_id' => $id, 'name' => $name]) {
-            $original = $draft->facts[$id]['data']['name'];
-            $check('cv', $name, $original);
+        foreach (['contact' => DraftEdits::CONTACT, ...DraftEdits::FIELDS] as $section => $fields) {
+            foreach ($section === 'contact' ? [$cv['contact']] : $cv[$section] as $item) {
+                foreach (array_keys($fields) as $field) {
+                    $name = (string) ($item[$field] ?? '');
+                    $original = trim((string) ($draft->facts[$item['fact_id']]['data'][$field] ?? ''));
 
-            if ($name !== $original) {
-                $renamed[] = ['name' => $name, 'original' => $original];
+                    if ($name !== '' && $name !== $original) {
+                        $check('cv', $name, $original);
+                        $renamed[] = ['name' => $name, 'original' => $original];
+                    }
+                }
             }
         }
 
