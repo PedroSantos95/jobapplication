@@ -57,6 +57,12 @@ class ApplicationRefused extends RuntimeException
         return new self('not_allowed');
     }
 
+    /** The app cannot send it to that site now, for example without a session. */
+    public static function notSendable(): self
+    {
+        return new self('not_sendable');
+    }
+
     /** An answer cannot be older than the application. */
     public static function beforeSent(): self
     {

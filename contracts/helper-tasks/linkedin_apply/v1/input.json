@@ -1,0 +1,130 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_apply:v1:input",
+    "description": "What to fill in the application form of one LinkedIn job with.",
+    "type": "object",
+    "properties": {
+        "job_id": {
+            "description": "The number LinkedIn gives the job.",
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "submit": {
+            "description": "False to stop before submitting, so the person can check the form. When true, still ask for permission right before the final click.",
+            "type": "boolean"
+        },
+        "files": {
+            "description": "The files of the approved version.",
+            "type": "object",
+            "properties": {
+                "cv": { "$ref": "#/$defs/file" },
+                "letter": { "$ref": "#/$defs/file" }
+            },
+            "required": ["cv", "letter"],
+            "additionalProperties": false
+        },
+        "contact": {
+            "description": "As in the approved CV.",
+            "type": "object",
+            "properties": {
+                "name": { "$ref": "#/$defs/text" },
+                "email": { "$ref": "#/$defs/text" },
+                "phone": { "$ref": "#/$defs/text" },
+                "location": { "$ref": "#/$defs/text" }
+            },
+            "required": ["name", "email", "phone", "location"],
+            "additionalProperties": false
+        },
+        "links": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "label": { "type": "string" },
+                    "url": { "type": "string" }
+                },
+                "required": ["label", "url"],
+                "additionalProperties": false
+            }
+        },
+        "preferences": {
+            "description": "Null for what the person did not say, which is never guessed.",
+            "type": "object",
+            "properties": {
+                "salary_amount": {
+                    "description": "Gross, in euros.",
+                    "type": ["integer", "null"]
+                },
+                "salary_period": { "enum": ["year", "month", null] },
+                "notice_period_days": { "type": ["integer", "null"] },
+                "right_to_work_eu": { "type": ["boolean", "null"] }
+            },
+            "required": [
+                "salary_amount",
+                "salary_period",
+                "notice_period_days",
+                "right_to_work_eu"
+            ],
+            "additionalProperties": false
+        },
+        "answers": {
+            "description": "What the person answered for this application. These come before anything else.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/answer" }
+        },
+        "saved_answers": {
+            "description": "Answers the person kept for the same question in other forms.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/answer" }
+        }
+    },
+    "required": [
+        "job_id",
+        "submit",
+        "files",
+        "contact",
+        "links",
+        "preferences",
+        "answers",
+        "saved_answers"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+        "text": { "type": ["string", "null"] },
+        "file": {
+            "type": "object",
+            "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "content": {
+                    "description": "The PDF in base64.",
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "required": ["name", "content"],
+            "additionalProperties": false
+        },
+        "answer": {
+            "type": "object",
+            "properties": {
+                "question": { "type": "string", "minLength": 1 },
+                "kind": {
+                    "enum": [
+                        "text",
+                        "number",
+                        "choice",
+                        "multiple",
+                        "agreement"
+                    ]
+                },
+                "values": {
+                    "description": "Empty to leave an optional question blank.",
+                    "type": "array",
+                    "items": { "type": "string" }
+                }
+            },
+            "required": ["question", "kind", "values"],
+            "additionalProperties": false
+        }
+    }
+}

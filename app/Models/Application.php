@@ -30,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $job_description Untrusted plain text, as in JobPosting.
  * @property CarbonImmutable $created_at
  * @property-read HelperTask|null $helperTask
+ * @property-read JobPosting|null $jobPosting
+ * @property-read LinkedInSubmission|null $linkedInSubmission
  * @property-read ApplicationApproval|null $approval Changed and checked only by ApplicationApprovals.
  */
 #[Fillable([
@@ -70,6 +72,22 @@ class Application extends UserOwnedModel
     public function approval(): HasOne
     {
         return $this->hasOne(ApplicationApproval::class);
+    }
+
+    /**
+     * @return BelongsTo<JobPosting, $this>
+     */
+    public function jobPosting(): BelongsTo
+    {
+        return $this->belongsTo(JobPosting::class);
+    }
+
+    /**
+     * @return HasOne<LinkedInSubmission, $this>
+     */
+    public function linkedInSubmission(): HasOne
+    {
+        return $this->hasOne(LinkedInSubmission::class);
     }
 
     /**

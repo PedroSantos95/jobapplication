@@ -60,6 +60,22 @@ abstract class HelperTaskType
     }
 
     /**
+     * Whether the person may put a stopped task back in the queue as it is. A
+     * type whose input gets old says no, and is asked for again elsewhere.
+     */
+    public function canBeRepeated(): bool
+    {
+        return true;
+    }
+
+    /**
+     * The last check before the helper submits anything. It runs once, in the
+     * transaction that records that something may have been submitted. Throw
+     * SubmissionRefused to forbid it, which fails the task.
+     */
+    public function beforeSubmission(HelperTask $task): void {}
+
+    /**
      * Give a result that fits the schema to the domain action that uses it.
      * It runs once, for the person the task belongs to, in the transaction
      * that finishes the task. Throw InvalidHelperTaskResult to refuse it.

@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Enums\ApplicationEventKind;
 use App\Enums\ApplicationEventSource;
 use App\Enums\ApplicationState;
+use App\Enums\SentVia;
 use App\Exceptions\ApplicationRefused;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\Application;
@@ -132,6 +133,49 @@ class TrackApplication
     public function stopSending(Application $application, ApplicationEventSource $source): void
     {
         $this->status->move($this->beingSent($application), ApplicationState::Approved, $source);
+    }
+
+    /**
+     * The app could not tell whether the form of a site was sent, so the person
+     * checked. Only a no lets it be sent again. Nothing else that sends is
+     * settled here.
+     *
+     * @throws ApplicationRefused
+     */
+    public function settleSending(Application $application, bool $sent): void
+    {
+        DB::transaction(function () use ($application, $sent): void {
+            $application = Application::query()->lockForUpdate()->findOrFail($application->id);
+            $submission = $application->linkedInSubmission;
+
+            if ($submission?->isUnsettled() !== true) {
+                throw ApplicationRefused::notAllowed();
+            }
+
+            if ($submission->isWorking()) {
+                throw ApplicationRefused::sending();
+            }
+
+            if ($sent) {
+                $this->finishSending($application, ApplicationEventSource::User, [
+                    'occurred_at' => $submission->permitted_at,
+                    'sent_via' => SentVia::LinkedIn,
+                ]);
+                $submission->forceFill(['submitted_at' => $submission->permitted_at])->save();
+            } else {
+                $this->stopSending($application, ApplicationEventSource::User);
+                $submission->forceFill(['permitted_at' => null, 'confirmed_hash' => null, 'outcome' => null, 'form' => null])->save();
+            }
+
+            // Nothing else waits for the person there.
+            if ($submission->task?->canCancel()) {
+                $this->queue->cancel($submission->task);
+            }
+
+            if (! $sent) {
+                $submission->forceFill(['helper_task_id' => null])->save();
+            }
+        });
     }
 
     /**

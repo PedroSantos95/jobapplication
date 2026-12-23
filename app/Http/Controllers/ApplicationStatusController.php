@@ -43,6 +43,18 @@ class ApplicationStatusController extends Controller
         ));
     }
 
+    /**
+     * The person checked whether the form of a site was really sent. It is not
+     * behind the switch of the site, so that no doubt is left when it goes off.
+     */
+    public function formOutcome(Request $request, Application $application): RedirectResponse
+    {
+        Gate::authorize('update', $application);
+        $data = $request->validate(['sent' => ['required', 'boolean']]);
+
+        return $this->attempt(fn () => $this->tracking->settleSending($application, (bool) $data['sent']));
+    }
+
     public function note(Request $request, Application $application): RedirectResponse
     {
         Gate::authorize('update', $application);

@@ -1,0 +1,78 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_apply:v1:result",
+    "description": "How it ended. `sent` only when LinkedIn confirmed it. Nothing was submitted in all the others. When something may have been submitted and LinkedIn did not confirm it, there is no result: stop the task instead.",
+    "type": "object",
+    "properties": {
+        "outcome": {
+            "enum": [
+                "sent",
+                "review",
+                "questions",
+                "job_closed",
+                "already_applied",
+                "no_easy_apply",
+                "unsupported_form"
+            ]
+        },
+        "questions": {
+            "description": "What only the person can answer. Empty unless the outcome is `questions`.",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "description": "Untrusted text of the page.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                    },
+                    "kind": {
+                        "description": "`agreement` is a box to tick, such as a declaration. The answer is `yes`.",
+                        "enum": [
+                            "text",
+                            "number",
+                            "choice",
+                            "multiple",
+                            "agreement"
+                        ]
+                    },
+                    "options": {
+                        "type": "array",
+                        "maxItems": 300,
+                        "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                        }
+                    },
+                    "required": { "type": "boolean" },
+                    "max_length": { "type": ["integer", "null"], "minimum": 1 },
+                    "suggestion": {
+                        "description": "What the page already had there. Nobody confirmed it.",
+                        "type": "array",
+                        "maxItems": 300,
+                        "items": { "type": "string", "maxLength": 10000 }
+                    },
+                    "refused": {
+                        "description": "The page did not accept the answer that was given.",
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "question",
+                    "kind",
+                    "options",
+                    "required",
+                    "max_length",
+                    "suggestion",
+                    "refused"
+                ],
+                "additionalProperties": false
+            }
+        }
+    },
+    "required": ["outcome", "questions"],
+    "additionalProperties": false
+}

@@ -83,6 +83,11 @@ export function isPageOf(id: string, page: Page): boolean {
     return jobIdOf(page.url()) === id;
 }
 
+/** The page of a job as people without a session see it. */
+export async function isPublicJobPage(page: Page): Promise<boolean> {
+    return (await page.locator(TITLE).count()) > 0;
+}
+
 /** The job of a page, or null when it does not have what a job needs. */
 export async function readJob(
     page: Page,

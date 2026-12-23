@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrowserWindow } from '../browser/browser.ts';
 import type { BrowserTasks } from '../browser/tasks.ts';
+import { applyToJob } from './apply.ts';
 import { ensureNotRefused, LinkedInBlocked, readPage } from './pages.ts';
 import type { PageState } from './pages.ts';
 import { searchJobs } from './search.ts';
@@ -16,6 +17,12 @@ export type LinkedInSite = {
 
     /** How long to wait before each page of a search. */
     betweenPagesMs: number;
+
+    /** How long a step of an application form may take to appear. */
+    pageMs: number;
+
+    /** How long to wait for LinkedIn to say that an application was sent. */
+    confirmMs: number;
 };
 
 export const linkedInSite: LinkedInSite = {
@@ -25,6 +32,8 @@ export const linkedInSite: LinkedInSite = {
     signInMs: 10 * 60_000,
     lookEveryMs: 1_000,
     betweenPagesMs: 3_000,
+    pageMs: 15_000,
+    confirmMs: 30_000,
 };
 
 /** Tests give it a local site that imitates LinkedIn. */
@@ -60,6 +69,12 @@ export function linkedInTasks(site = linkedInSite): BrowserTasks {
                 ...shared,
                 profile: 'visitor',
                 run: (input, work) => searchJobs(input, work, site),
+            },
+        },
+        linkedin_apply: {
+            1: {
+                ...shared,
+                run: (input, work) => applyToJob(input, work, site),
             },
         },
     };

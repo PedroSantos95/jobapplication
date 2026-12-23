@@ -27,9 +27,10 @@ class LinkedInLimits
     }
 
     /**
-     * Take the turn for a task that was just handed out, and count it. False
-     * when it may not start after all, for example because another computer
-     * took the turn first. Run it in the transaction that hands the task out.
+     * Take the turn for a task that was just handed out, and count it unless
+     * its type counts later. False when it may not start after all, for
+     * example because another computer took the turn first. Run it in the
+     * transaction that hands the task out.
      */
     public function start(LinkedInTask $type, HelperTask $task, Helper $helper): bool
     {
@@ -40,20 +41,38 @@ class LinkedInLimits
             return false;
         }
 
+        return $this->takeTurn($account, $type->countsWhenStarted() ? $use : null, onlyIfNotPaused: $use !== null);
+    }
+
+    /**
+     * Count one now, for a task that does not count when it starts. False
+     * when there is no room for it today, or LinkedIn is paused.
+     */
+    public function countNow(LinkedInUse $use): bool
+    {
+        $account = LinkedInAccount::current();
+
+        return ! $account->isPaused()
+            && $account->usedToday($use) < $account->perDay($use)
+            && $this->takeTurn($account, $use, onlyIfNotPaused: true);
+    }
+
+    private function takeTurn(LinkedInAccount $account, ?LinkedInUse $count, bool $onlyIfNotPaused): bool
+    {
         $values = ['turn' => $account->turn + 1];
 
-        if ($use !== null) {
+        if ($count !== null) {
             $values += [
                 'usage_day' => LinkedInAccount::today(),
-                'searches_used' => $account->usedToday(LinkedInUse::Search) + ($use === LinkedInUse::Search ? 1 : 0),
-                'applications_used' => $account->usedToday(LinkedInUse::Application) + ($use === LinkedInUse::Application ? 1 : 0),
+                'searches_used' => $account->usedToday(LinkedInUse::Search) + ($count === LinkedInUse::Search ? 1 : 0),
+                'applications_used' => $account->usedToday(LinkedInUse::Application) + ($count === LinkedInUse::Application ? 1 : 0),
             ];
         }
 
         return LinkedInAccount::query()
             ->whereKey($account->id)
             ->where('turn', $account->turn)
-            ->when($use !== null, fn (Builder $query) => $query->whereNull('paused_at'))
+            ->when($onlyIfNotPaused, fn (Builder $query) => $query->whereNull('paused_at'))
             ->update($values) === 1;
     }
 

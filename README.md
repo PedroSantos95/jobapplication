@@ -125,7 +125,7 @@ Turning it off cancels the queued LinkedIn tasks of everybody. A running one sto
 
 They protect the person's account. The server keeps them, in `LinkedInAccount`, so restarting the helper or linking another computer changes nothing. `App\Support\LinkedInLimits` decides when a LinkedIn task may be handed out. One that may not start yet stays in the queue.
 
-- **Daily limits.** The person chooses how many searches and applications a day, up to the maximum in `config/linkedin.php`. A task counts when it is handed out, so each attempt counts. The day changes at midnight in Lisbon.
+- **Daily limits.** The person chooses how many searches and applications a day, up to the maximum in `config/linkedin.php`. A search counts when it is handed out, so each attempt counts. An application counts when the helper gets permission to submit it, because the visits that only fill in the form send nothing. A type that counts later answers `false` in `countsWhenStarted()` and calls `LinkedInLimits::countNow()`. The day changes at midnight in Lisbon.
 - **One at a time.** Each person has one LinkedIn task running, and the next one waits 60 seconds after it stops.
 - **One computer.** Once a computer has the session, only that one gets LinkedIn tasks.
 - **Pauses.** After a CAPTCHA, a security check, a warning or an unexpected sign-in page nothing else starts, until the person chooses **Retomar**. Every screen says it is paused. The person can still sign in meanwhile, and that does not end the pause.
@@ -142,6 +142,18 @@ A `LinkedInSearch` is a search the person saved. `App\Actions\RunLinkedInSearch`
 - **Counts.** New, updated and skipped jobs. Skipped ones are gone, or their page did not have a title, a company and a description. A run that starts over counts each job once.
 - **Changed pages.** When the results, or all the job pages, do not look as expected, the task fails with `page_not_recognized`. `helper/src/linkedin/jobs.ts` is the only place that knows the layout, with imitation pages in `helper/tests/fixtures/linkedin-pages.ts`. It prefers the structured data of a page. Its selectors were written without opening LinkedIn, so check them in the first real search.
 - **People.** Only fields of the job are read. The schema of a part refuses anything else, such as who published it.
+
+#### Applications
+
+`App\Actions\SubmitOnLinkedIn` sends an approved application to a job with Easy Apply, through `linkedin_apply` tasks. **Enviar pelo LinkedIn** shows only for an approved version of such a job, while LinkedIn is on and connected.
+
+- **Visits.** Each task opens the job with the person's session, attaches the approved files and fills in the form from the start. It ends with questions for the person, with the filled-in form for them to confirm, with the reason why it cannot go on, or with the application sent. An answer or a confirmation starts another visit, so an application usually takes two or more, a minute apart.
+- **What is filled in.** `helper/src/forms/answers.ts` has fixed rules that match whole questions: the contacts of the approved CV, the links and the preferences in the profile. No AI is used. Pay is written only when the question says gross and euros, and the right to work only for the European Union or, with a yes, Portugal. Anything else is asked, also when the page suggests an answer. Optional questions stay blank and optional boxes, such as following the company, are left unticked.
+- **Answers.** They belong to the application. The person may keep one as a `SavedAnswer` for any form with the same question, and deletes it in **Definições › Respostas guardadas**. A box to tick, such as a declaration, is never kept.
+- **Confirming.** The person confirms the exact form and CV they read, by its hash. If the form is different at the next visit, nothing is sent and they see the new one. With **Enviar sem me mostrar o formulário**, off by default, an approved application is sent without this step.
+- **The final click.** Right before it, the helper sends the form as filled in and asks permission. In one transaction `permit()` checks the switch, the approval, the CV, the form, the daily limit and the pause, and moves the application to `sending`. A no fails the task with `approval_changed`, `form_changed` or `limit_reached`, and nothing is submitted. Changing, reopening or giving up an approved application also cancels its visit.
+- **Sent once.** The application becomes `sent` only when LinkedIn confirms it, and keeps the time, the files and the answers. If the helper stops after the permission, nobody knows, so it stays in `sending` and the person says whether it was sent. This also works with LinkedIn off. Only a no lets it be sent again, and such a task cannot be repeated from **Tarefas do ajudante**.
+- **The real pages.** `helper/src/linkedin/apply.ts` is the only place that knows the job page and its form, with imitation pages in `helper/tests/fixtures/linkedin-forms.ts`. It was written without opening LinkedIn, so follow the first real application closely.
 
 ## Personal data
 
@@ -279,7 +291,7 @@ An `Application` is one person's application to one job, with a copy of the adve
 - **What counts.** `Application::standingEvents()` leaves out what was corrected or undone. Statistics and reminders start there, not from the raw events.
 - **Days.** The person gives a day in Lisbon. Today is saved as the current time and another day as noon.
 - **Old pages.** Every change carries the last event the page knew about, and is refused when there is a newer one.
-- **Sending from the app.** `startSending()` moves an approved application to `sending` and returns the version to send. Only one caller can do it. Then call `finishSending()`, or `stopSending()` when it is certain that nothing was sent.
+- **Sending from the app.** `startSending()` moves an approved application to `sending` and returns the version to send. Only one caller can do it. Then call `finishSending()`, or `stopSending()` when it is certain that nothing was sent. When nobody knows, leave it in `sending`: the page asks the person, and `settleSending()` records what they say.
 - **Giving up** cancels what the AI is writing.
 
 ### Sending from Gmail
@@ -311,7 +323,7 @@ To add a kind of task:
 5. Queue it with `HelperTaskQueue::add()`. An AI task uses the person's default unless you pass another `AiProvider` they chose. `AiSelect.vue` asks, and `TaskAiChange.vue` offers the other AI for a task that stopped or waits.
 
 - **Leases.** A helper holds a task for two minutes and renews it. When it disappears, the task returns to the queue, up to three attempts. The numbers are in `config/helper.php`.
-- **Submitting.** A browser task asks before it submits anything. From then on it is never retried by itself: it waits for the person, who must confirm before repeating it.
+- **Submitting.** A browser task asks before it submits anything. The type has the last word in `beforeSubmission()`, in the transaction that records the yes, and throws `SubmissionRefused` to forbid it. From a yes on, the task is never retried by itself: it waits for the person, who must confirm before repeating it. A type whose input gets old answers `false` in `canBeRepeated()` and is asked for again from its own page.
 - **Personal data.** Inputs and results are encrypted with the application key, stay out of the logs, and are deleted 14 days after the last change. A task without its input cannot be retried. An action that needs a result for longer keeps its own copy.
 - **Linking.** `HelperLinkCode::issue()` gives the person a code that works once, for ten minutes. The helper swaps it for a token, which `Helper::link()` creates and which only opens the helper API. Only hashes are stored. The allow list applies to helpers too. Removing a computer ends its access and puts what it was doing back in the queue.
 - **Executor.** Always `helper`. `server` is reserved for AI included in the product.
@@ -342,6 +354,8 @@ Tests use `helper/tests/fixtures/fake-claude.ts` and `fake-codex.ts`, never the 
 - **Piece by piece.** `keep()` sends a part of the result, which stays if the task stops later.
 - **Submitting.** Await `beforeSubmitting()` right before the final click, and click only if it resolves.
 - **Pictures.** When a task stops, a picture of the page stays on the computer for three days, or until the helper next runs. None is taken of a page with a password field, or in a task with `signIn`.
+
+`helper/src/forms` reads and fills in the form of any site, and decides which answers are certain. It knows nothing about LinkedIn.
 
 `helper/src/linkedin` knows LinkedIn. Open its pages with `openLinkedIn()` and call `checkLinkedIn()` after each step. They look at the address, the headings and which elements exist, never at fields or cookies, and stop the task when LinkedIn objects. For a page whose headings are other people's words, such as job titles, pass `isExpected` so they are not taken for a warning. The helper then tells the web app before anything else. If that does not get through, it keeps a note and takes no LinkedIn work until it does, also after a restart.
 

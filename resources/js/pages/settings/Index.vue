@@ -5,6 +5,7 @@ import {
     ChevronRight,
     ListTodo,
     Mail,
+    MessageSquareText,
     Monitor,
     ShieldCheck,
     UserRound,
@@ -18,6 +19,7 @@ import { index as helperTasks } from '@/routes/helper-tasks';
 import { index as helpers } from '@/routes/helpers';
 import { show as linkedIn } from '@/routes/linkedin';
 import { edit } from '@/routes/profile';
+import { index as savedAnswers } from '@/routes/saved-answers';
 import { index } from '@/routes/settings';
 
 defineOptions({
@@ -56,6 +58,12 @@ const entries = computed(() => [
         description: t('settings.gmail_description'),
         href: gmail(),
         icon: Mail,
+    },
+    {
+        title: t('saved_answers.title'),
+        description: t('settings.saved_answers_description'),
+        href: savedAnswers(),
+        icon: MessageSquareText,
     },
     {
         title: t('nav.account'),

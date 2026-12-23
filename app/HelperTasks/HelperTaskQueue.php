@@ -8,6 +8,7 @@ use App\Enums\HelperTaskExecutor;
 use App\Enums\HelperTaskState;
 use App\Exceptions\HelperTaskNotAllowed;
 use App\Exceptions\InvalidHelperTaskResult;
+use App\Exceptions\SubmissionRefused;
 use App\Models\Helper;
 use App\Models\HelperTask;
 use App\Support\CurrentUser;
@@ -156,17 +157,38 @@ class HelperTaskQueue
     /**
      * The helper asks this right before it submits anything. From a yes on,
      * the task is never retried unless the person says so. False means the
-     * helper must not submit.
+     * helper must not submit. The type has the last word, once.
      */
     public function startSubmission(HelperTask $task, Helper $helper, int $attempt): bool
     {
-        return $task->capability === HelperCapability::Browser
-            && $this->holds($task, $helper, $attempt)
-            && $this->allowedOrStopped($task)
-            && $this->keep($task, [
-                'lease_expires_at' => $this->leaseEnd(),
-                'submission_started_at' => $task->submission_started_at ?? now(),
-            ]);
+        if ($task->capability !== HelperCapability::Browser
+            || ! $this->holds($task, $helper, $attempt)
+            || ! $this->allowedOrStopped($task)) {
+            return false;
+        }
+
+        // It asks again when the first yes did not get there.
+        if ($task->mayHaveSubmitted()) {
+            return $this->keep($task, ['lease_expires_at' => $this->leaseEnd()]);
+        }
+
+        try {
+            return DB::transaction(function () use ($task): bool {
+                if (! $this->keep($task, ['lease_expires_at' => $this->leaseEnd(), 'submission_started_at' => now()])) {
+                    return false;
+                }
+
+                $this->types->get($task->type)->beforeSubmission($task);
+
+                return true;
+            });
+        } catch (SubmissionRefused $refused) {
+            $this->move($task->refresh(), HelperTaskState::Failed, ['error_code' => $refused->reason]);
+
+            return false;
+        } catch (Throwable $exception) {
+            throw $this->withoutData($task->refresh(), $exception);
+        }
     }
 
     /**
@@ -268,7 +290,9 @@ class HelperTaskQueue
     public function canRetry(HelperTask $task): bool
     {
         // The page also lists tasks of types that no longer exist.
-        return $task->canRetry() && ($this->types->all()[$task->type] ?? null)?->isAllowed() === true;
+        $type = $this->types->all()[$task->type] ?? null;
+
+        return $task->canRetry() && $type?->isAllowed() === true && $type->canBeRepeated();
     }
 
     /**
@@ -280,7 +304,7 @@ class HelperTaskQueue
      */
     public function retry(HelperTask $task, ?AiProvider $ai = null): bool
     {
-        if (! $task->canRetry()) {
+        if (! $task->canRetry() || ! $this->types->get($task->type)->canBeRepeated()) {
             return false;
         }
 

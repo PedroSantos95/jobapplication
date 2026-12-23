@@ -1,0 +1,59 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_apply:v1:part",
+    "description": "The whole form as it is filled in, sent once at its end and always before asking to submit. The web app compares it with what the person confirmed.",
+    "type": "object",
+    "properties": {
+        "files": {
+            "description": "Which files were attached. Never without the CV.",
+            "type": "array",
+            "items": { "enum": ["cv", "letter"] },
+            "contains": { "const": "cv" },
+            "uniqueItems": true
+        },
+        "fields": {
+            "description": "In the order of the form.",
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                    },
+                    "kind": {
+                        "enum": [
+                            "text",
+                            "number",
+                            "choice",
+                            "multiple",
+                            "agreement"
+                        ]
+                    },
+                    "values": {
+                        "description": "Empty when it was left blank.",
+                        "type": "array",
+                        "maxItems": 300,
+                        "items": { "type": "string", "maxLength": 10000 }
+                    },
+                    "source": {
+                        "description": "Where the answer came from.",
+                        "enum": [
+                            "profile",
+                            "preferences",
+                            "answered",
+                            "saved",
+                            "blank"
+                        ]
+                    }
+                },
+                "required": ["question", "kind", "values", "source"],
+                "additionalProperties": false
+            }
+        }
+    },
+    "required": ["files", "fields"],
+    "additionalProperties": false
+}

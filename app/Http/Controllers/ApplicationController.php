@@ -6,6 +6,7 @@ use App\Actions\ApplicationApprovals;
 use App\Actions\PrepareApplication;
 use App\Actions\SaveApplicationDraft;
 use App\Actions\SendApplicationEmail;
+use App\Actions\SubmitOnLinkedIn;
 use App\Actions\TrackApplication;
 use App\Enums\AiProvider;
 use App\Enums\ApplicationState;
@@ -55,7 +56,7 @@ class ApplicationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, AiChoice $ai): Response
+    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, SubmitOnLinkedIn $linkedIn, AiChoice $ai): Response
     {
         Gate::authorize('view', $application);
 
@@ -100,6 +101,11 @@ class ApplicationController extends Controller
             ],
             'readiness' => $this->applications->readiness(),
             'ai' => $ai->forPage(),
+            'linkedin' => $linkedIn->describe($application),
+            // Null unless a form is being sent. When nobody is doing it any more, only the person can find out.
+            'form_sending' => $application->linkedInSubmission?->isUnsettled() !== true ? null
+                : ($application->linkedInSubmission->isWorking() ? 'now' : 'unknown'),
+            'submitted_form' => $this->submittedForm($application),
         ]);
     }
 
@@ -219,6 +225,23 @@ class ApplicationController extends Controller
             'interview_at' => $current?->interview_at,
             'next_states' => $this->tracking->next($application),
             'last_change' => $application->lastChangeId(),
+        ];
+    }
+
+    /**
+     * What went, or may have gone, in the form of a site. It stays after the
+     * integration is switched off.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function submittedForm(Application $application): ?array
+    {
+        $submission = $application->linkedInSubmission;
+
+        return $submission?->permitted_at === null ? null : [
+            'form' => $submission->form,
+            'at' => $submission->submitted_at ?? $submission->permitted_at,
+            'version' => ApplicationDraft::query()->whereKey($submission->file->application_draft_id)->value('version'),
         ];
     }
 

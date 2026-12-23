@@ -6,8 +6,10 @@ use App\Enums\ApplicationEventKind;
 use App\Enums\ApplicationEventSource;
 use App\Enums\ApplicationState;
 use App\Exceptions\ApplicationRefused;
+use App\HelperTasks\HelperTaskQueue;
 use App\Models\Application;
 use App\Models\ApplicationEvent;
+use App\Models\LinkedInSubmission;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,6 +27,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ApplicationStatus
 {
+    public function __construct(private HelperTaskQueue $queue) {}
+
     /**
      * The first line of the history.
      */
@@ -75,7 +79,23 @@ class ApplicationStatus
 
             $application->forceFill(['state' => $to])->syncOriginalAttribute('state');
             $this->record($application, $kind, $from, $to, $source, $details);
+
+            if ($from === ApplicationState::Approved && ! in_array($to, [$from, ApplicationState::Sending], true)) {
+                $this->stopFilling($application);
+            }
         });
+    }
+
+    /**
+     * What the helper is about to put in a form is no longer approved.
+     */
+    private function stopFilling(Application $application): void
+    {
+        $task = LinkedInSubmission::query()->where('application_id', $application->id)->first()?->task;
+
+        if ($task?->canCancel()) {
+            $this->queue->cancel($task, 'approval_changed');
+        }
     }
 
     /**

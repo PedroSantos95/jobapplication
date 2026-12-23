@@ -18,6 +18,8 @@ use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
 use App\Http\Controllers\LinkedInController;
 use App\Http\Controllers\LinkedInSearchController;
+use App\Http\Controllers\LinkedInSubmissionController;
+use App\Http\Controllers\SavedAnswerController;
 use App\Http\Controllers\SavedJobSearchController;
 use App\Http\Middleware\EnsureAdministrator;
 use App\Http\Middleware\EnsureLinkedInIsOn;
@@ -80,6 +82,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('status', 'store')->name('status');
         Route::post('correction', 'correct')->name('correct');
         Route::post('notes', 'note')->name('note');
+        Route::post('form/outcome', 'formOutcome')->name('form-outcome');
+    });
+    Route::middleware(EnsureLinkedInIsOn::class)->prefix('applications/{application}/linkedin')->whereNumber('application')->name('linkedin-submissions.')->controller(LinkedInSubmissionController::class)->group(function () {
+        Route::post('/', 'store')->name('store');
+        Route::post('answers', 'answer')->name('answer');
+        Route::post('confirmation', 'confirm')->name('confirm');
+        Route::delete('/', 'destroy')->name('destroy');
     });
     Route::prefix('applications/{application}/email')->whereNumber('application')->name('applications.')->controller(ApplicationEmailController::class)->group(function () {
         Route::get('/', 'show')->name('email');
@@ -136,6 +145,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('disconnect', 'disconnect')->name('disconnect');
         Route::post('resume', 'resume')->name('resume');
         Route::put('limits', 'updateLimits')->name('limits');
+        Route::put('review', 'updateReview')->name('review');
+    });
+    Route::prefix('settings/answers')->name('saved-answers.')->controller(SavedAnswerController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::delete('{answer}', 'destroy')->whereNumber('answer')->name('destroy');
     });
 });
 

@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
  * @property string|null $usage_day The day in Lisbon that the two counts below are from.
  * @property int $searches_used
  * @property int $applications_used
+ * @property bool $send_without_review Whether an approved application is sent without the person confirming the form.
  * @property int $turn Goes up with each task that starts, so that of two at once only one does.
  */
 #[Fillable(['user_id'])]
@@ -102,6 +103,7 @@ class LinkedInAccount extends UserOwnedModel
             'checked_at' => 'datetime',
             'paused_at' => 'datetime',
             'pause_reason' => LinkedInEvent::class,
+            'send_without_review' => 'boolean',
         ];
     }
 }

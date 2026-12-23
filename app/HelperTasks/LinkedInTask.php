@@ -22,6 +22,16 @@ abstract class LinkedInTask extends HelperTaskType
      */
     abstract public function countsAs(): ?LinkedInUse;
 
+    /**
+     * Whether each attempt counts towards the limit. If not, the type calls
+     * LinkedInLimits::countNow() itself. It still starts only while there is
+     * room for one more.
+     */
+    public function countsWhenStarted(): bool
+    {
+        return true;
+    }
+
     public function capability(): HelperCapability
     {
         return HelperCapability::Browser;

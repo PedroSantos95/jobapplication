@@ -40,6 +40,7 @@ class LinkedInController extends Controller
                 'max' => $use->maxPerDay(),
                 'used' => $account->usedToday($use),
             ], LinkedInUse::cases()),
+            'send_without_review' => $account->send_without_review,
             'has_helper' => Helper::query()->exists(),
             'task' => HelperTask::query()
                 ->whereIn('type', self::OWN_TASKS)
@@ -84,6 +85,16 @@ class LinkedInController extends Controller
         ])->save();
 
         return $this->done('linkedin.limits_saved');
+    }
+
+    public function updateReview(Request $request): RedirectResponse
+    {
+        $account = LinkedInAccount::current();
+        Gate::authorize('update', $account);
+        $data = $request->validate(['send_without_review' => ['required', 'boolean']]);
+        $account->forceFill($data)->save();
+
+        return $this->done('linkedin.review_saved');
     }
 
     private function queueOnce(HelperTaskQueue $queue, string $type): RedirectResponse

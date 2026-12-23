@@ -16,6 +16,7 @@ The results of AI tasks also have to fit what OpenAI accepts for structured answ
 - `linkedin_connect` opens LinkedIn in the window of the helper and waits up to ten minutes while the person signs in. The result says only whether there is a session.
 - `linkedin_disconnect` deletes that session from the computer.
 - `linkedin_search` reads the public job pages of LinkedIn in a window without any session. It sends each job as a part, as soon as it is read, with only what describes the job. `job` is `null` when the job is gone or its page could not be read. The result says only whether there may be more jobs than the maximum in the input.
+- `linkedin_apply` fills in the application form of one job, in the window with the person's session. It writes only what is certain, and otherwise ends with `questions`. With the form complete it sends it as a part, the only one, and then ends with `review` when `submit` is `false`. When it is `true` it asks for `submission`, clicks once and ends with `sent` only if LinkedIn says so. If LinkedIn does not, stop the task: there is no result for that. The other outcomes say why there was nothing to fill in, and nothing was submitted.
 
 ## Linking
 
@@ -74,7 +75,13 @@ The codes for browser tasks:
 | `not_allowed`         | `failed`           | LinkedIn is switched off. The helper opened nothing there     |
 | `linkedin_<event>`    | `waiting_for_user` | LinkedIn objected. The event is one of those that pause below |
 
-The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired` and `may_have_submitted`.
+The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired` and `may_have_submitted`. When it refuses a `submission` with 409 because of what would be sent, the task fails with one of these:
+
+| Code               | When                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `approval_changed` | The approved application is no longer what the task has. Also cancels a task before it gets there |
+| `form_changed`     | The form is not the one the person confirmed                                                      |
+| `limit_reached`    | The daily limit was reached, or LinkedIn is paused                                                |
 
 | Status | Meaning                                                                                                      |
 | ------ | ------------------------------------------------------------------------------------------------------------ |
@@ -112,7 +119,7 @@ Never send anything else about the account, such as an address, a name or text f
 | `queued`           | `running`          | A helper takes it                                                                                              |
 | `queued`           | `cancelled`        | The person cancels, its type is switched off, or it waited until its data was deleted                          |
 | `running`          | `succeeded`        | A valid result arrives in time                                                                                 |
-| `running`          | `failed`           | The result or a part is invalid, the helper gives up, or it was the last attempt                               |
+| `running`          | `failed`           | The result or a part is invalid, the helper gives up, it may not submit, or it was the last attempt            |
 | `running`          | `queued`           | The lease ends or the helper gives it back, with attempts left and nothing submitted                           |
 | `running`          | `waiting_for_user` | The helper needs the person, or it stopped or its type was switched off when something may have been submitted |
 | `running`          | `cancelled`        | The person cancels, or its type is switched off                                                                |

@@ -19,9 +19,12 @@ import DraftEditor from '@/components/applications/DraftEditor.vue';
 import DraftFiles from '@/components/applications/DraftFiles.vue';
 import DraftMessage from '@/components/applications/DraftMessage.vue';
 import EmailRecord from '@/components/applications/EmailRecord.vue';
+import FormSummary from '@/components/applications/FormSummary.vue';
 import JobAdvert from '@/components/applications/JobAdvert.vue';
+import LinkedInPanel from '@/components/applications/LinkedInPanel.vue';
 import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
+import SendingCheck from '@/components/applications/SendingCheck.vue';
 import StatusDialog from '@/components/applications/StatusDialog.vue';
 import Heading from '@/components/Heading.vue';
 import TaskAiChange from '@/components/TaskAiChange.vue';
@@ -45,6 +48,8 @@ import { formatMoment } from '@/lib/dates';
 import { isActive } from '@/lib/helperTasks';
 import type { HelperTask } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
+import { stageOf } from '@/lib/linkedInApply';
+import type { LinkedInSubmission, SubmittedForm } from '@/lib/linkedInApply';
 import {
     again,
     email as emailPage,
@@ -66,6 +71,11 @@ const props = defineProps<{
     /** Whether this installation can send from Gmail. */
     can_email: boolean;
     email: SentEmail | null;
+    /** Null when it has nothing to do with LinkedIn now. */
+    linkedin: LinkedInSubmission | null;
+    /** `unknown` when only the person can find out if the form was sent. */
+    form_sending: 'now' | 'unknown' | null;
+    submitted_form: SubmittedForm | null;
 }>();
 
 defineOptions({
@@ -119,13 +129,29 @@ function restoreShown(): void {
     );
 }
 
+const linkedInStage = computed(() =>
+    props.linkedin === null ? 'start' : stageOf(props.linkedin),
+);
+/** The form is far down the page, so say at the top that it waits. */
+const linkedInWaits = computed(() =>
+    linkedInStage.value === 'questions' || linkedInStage.value === 'review'
+        ? linkedInStage.value
+        : null,
+);
 const poll = usePoll(4000, {}, { autoStart: false });
-/** Another tab may be sending it now. */
+/** The helper or another tab may be sending it now. */
 const sending = computed(
-    () => props.application.state === 'sending' && !props.email?.needs_check,
+    () =>
+        props.application.state === 'sending' &&
+        !props.email?.needs_check &&
+        props.form_sending !== 'unknown',
 );
 watch(
-    () => working.value || sending.value,
+    () =>
+        working.value ||
+        sending.value ||
+        linkedInStage.value === 'queued' ||
+        linkedInStage.value === 'running',
     (now) => (now ? poll.start() : poll.stop()),
     { immediate: true },
 );
@@ -206,11 +232,35 @@ watch(
             :can-request="versions.length > 0"
         />
 
-        <Alert v-if="!application.editable" class="mb-6" data-test="sent">
-            <Lock />
+        <SendingCheck
+            v-if="form_sending === 'unknown'"
+            :application-id="application.id"
+            :job-url="application.job_url"
+        />
+        <Alert v-else-if="!application.editable" class="mb-6" data-test="sent">
+            <Spinner v-if="form_sending === 'now'" />
+            <Lock v-else />
             <AlertDescription class="text-foreground">{{
                 closedNotice(application.state)
             }}</AlertDescription>
+        </Alert>
+        <Alert
+            v-else-if="linkedInWaits && !editing"
+            class="mb-6"
+            data-test="linkedin-waits"
+        >
+            <CircleAlert />
+            <AlertDescription class="text-foreground">
+                <p>{{ t(`linkedin_apply.${linkedInWaits}_title`) }}</p>
+                <Button variant="outline" size="sm" class="mt-2" as-child>
+                    <a v-if="isLatest" href="#linkedin">{{
+                        t('linkedin_apply.go')
+                    }}</a>
+                    <Link v-else :href="show(application.id)">{{
+                        t('linkedin_apply.go')
+                    }}</Link>
+                </Button>
+            </AlertDescription>
         </Alert>
 
         <EmailRecord
@@ -429,7 +479,43 @@ watch(
                 :approval="approval"
                 :working="working"
             />
+
+            <LinkedInPanel
+                v-if="linkedin && approval && isLatest && !editing"
+                class="mt-6"
+                :application-id="application.id"
+                :submission="linkedin"
+                :version="approval.version"
+            />
         </template>
+
+        <section
+            v-if="submitted_form?.form && !editing"
+            class="mt-6 space-y-3 rounded-xl border p-4 text-sm"
+            aria-labelledby="submitted-form"
+            data-test="submitted-form"
+        >
+            <h3 id="submitted-form" class="text-base font-medium">
+                {{
+                    t(
+                        form_sending === null
+                            ? 'applications.submitted_form'
+                            : 'applications.submitted_form_unknown',
+                    )
+                }}
+            </h3>
+            <p class="text-muted-foreground">
+                {{
+                    t('applications.submitted_at', {
+                        time: formatMoment(submitted_form.at),
+                    })
+                }}
+            </p>
+            <FormSummary
+                :form="submitted_form.form"
+                :version="submitted_form.version"
+            />
+        </section>
 
         <ApplicationHistory
             v-if="!editing"

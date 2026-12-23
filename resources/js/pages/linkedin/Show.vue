@@ -7,6 +7,7 @@ import {
     disconnect,
     resume,
     updateLimits,
+    updateReview,
 } from '@/actions/App/Http/Controllers/LinkedInController';
 import CopyCommand from '@/components/CopyCommand.vue';
 import Heading from '@/components/Heading.vue';
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { formatMoment } from '@/lib/dates';
 import { forgetLinkedInCommand } from '@/lib/helpers';
 import { isActive, taskError } from '@/lib/helperTasks';
@@ -43,6 +45,7 @@ const props = defineProps<{
     checked_at: string | null;
     paused: { at: string; reason: LinkedInPauseReason } | null;
     limits: LinkedInLimit[];
+    send_without_review: boolean;
     has_helper: boolean;
     task: LinkedInTask | null;
 }>();
@@ -90,6 +93,19 @@ function send(url: string): void {
                 processing.value = false;
                 removing.value = false;
             },
+        },
+    );
+}
+
+/** The switch only moves once the server has answered. */
+function saveReview(sendWithoutReview: boolean): void {
+    router.put(
+        updateReview().url,
+        { send_without_review: sendWithoutReview },
+        {
+            preserveScroll: true,
+            onStart: () => (processing.value = true),
+            onFinish: () => (processing.value = false),
         },
     );
 }
@@ -244,6 +260,28 @@ function send(url: string): void {
                     t('common.save')
                 }}</Button>
             </form>
+        </section>
+
+        <section class="space-y-3 rounded-xl border p-4">
+            <h3 class="font-medium">{{ t('linkedin.review') }}</h3>
+            <div class="flex items-center justify-between gap-4">
+                <Label for="send-without-review">{{
+                    t('linkedin.send_without_review')
+                }}</Label>
+                <Switch
+                    id="send-without-review"
+                    :model-value="send_without_review"
+                    :disabled="processing"
+                    aria-describedby="send-without-review-description"
+                    @update:model-value="saveReview"
+                />
+            </div>
+            <p
+                id="send-without-review-description"
+                class="text-sm text-muted-foreground"
+            >
+                {{ t('linkedin.send_without_review_description') }}
+            </p>
         </section>
     </div>
 

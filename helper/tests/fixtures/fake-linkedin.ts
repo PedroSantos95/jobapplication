@@ -9,6 +9,8 @@ import {
     resultsPage,
 } from './linkedin-pages.ts';
 import type { JobPage } from './linkedin-pages.ts';
+import { applyPage } from './linkedin-forms.ts';
+import type { ApplyPage, SentForm } from './linkedin-forms.ts';
 
 export const PASSWORD = 'palavra-passe-sintetica';
 export const COOKIE = 'cookie-sintetico';
@@ -47,7 +49,13 @@ export async function startFakeLinkedIn(port = 0) {
         status: 200,
         results: [] as string[][] | 'changed',
         jobs: {} as Record<string, JobPage>,
+
+        /** What a person with a session sees in the page of a job. */
+        forms: {} as Record<string, ApplyPage>,
     };
+
+    /** The applications this site received. */
+    const sent: SentForm[] = [];
     const visits: string[] = [];
     const searches: Record<string, string>[] = [];
 
@@ -68,6 +76,32 @@ export async function startFakeLinkedIn(port = 0) {
         const go = (to: string, headers = {}) =>
             response.writeHead(302, { Location: to, ...headers }).end();
         visits.push(pathname);
+        const submitted = /^\/submit\/(\d+)$/.exec(pathname)?.[1];
+
+        if (submitted !== undefined) {
+            const chunks: Buffer[] = [];
+            request.on('data', (chunk: Buffer) => chunks.push(chunk));
+            request.on('end', () => {
+                sent.push(
+                    JSON.parse(
+                        Buffer.concat(chunks).toString('utf8'),
+                    ) as SentForm,
+                );
+                const form = state.forms[submitted];
+
+                // It got here, and the answer is lost on the way. It has to
+                // begin, because without one the browser itself sends again.
+                if (typeof form === 'object' && form.after === 'lost') {
+                    response.writeHead(200, { 'Content-Length': 10 });
+                    response.write('{', () => request.socket.destroy());
+                } else {
+                    show('');
+                }
+            });
+
+            return;
+        }
+
         request.resume();
 
         if (/^\/jobs\/(search|view)/.test(pathname)) {
@@ -76,7 +110,11 @@ export async function startFakeLinkedIn(port = 0) {
 
         const id = /^\/jobs\/view\/(\d+)$/.exec(pathname)?.[1];
 
-        if (pathname === '/jobs/search') {
+        const form = id === undefined ? undefined : state.forms[id];
+
+        if (form !== undefined && request.headers.cookie?.includes(COOKIE)) {
+            show(applyPage(id!, form));
+        } else if (pathname === '/jobs/search') {
             const search = Object.fromEntries(searchParams);
             searches.push(search);
             let start = Number(search['start'] ?? 0);
@@ -138,6 +176,8 @@ export async function startFakeLinkedIn(port = 0) {
         signInMs: 60_000,
         lookEveryMs: 50,
         betweenPagesMs: 0,
+        pageMs: 5_000,
+        confirmMs: 2_000,
     };
 
     return {
@@ -147,6 +187,7 @@ export async function startFakeLinkedIn(port = 0) {
         visits,
         searches,
         jobCookies,
+        sent,
         close: () => {
             server.closeAllConnections();
             server.close();
