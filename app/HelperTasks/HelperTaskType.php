@@ -1,0 +1,74 @@
+<?php
+
+namespace App\HelperTasks;
+
+use App\Enums\HelperCapability;
+use App\Models\HelperTask;
+use JsonException;
+use Opis\JsonSchema\Validator;
+use RuntimeException;
+
+/**
+ * A kind of work for the helper. Register each one in AppServiceProvider and
+ * put its schemas in `contracts/helper-tasks/<name>/v<version>`.
+ */
+abstract class HelperTaskType
+{
+    /** Lower case with underscores. It is stored, so it never changes. */
+    abstract public function name(): string;
+
+    abstract public function capability(): HelperCapability;
+
+    /**
+     * The version for new tasks. Raise it when a schema changes in a way an
+     * older helper or an older task would not fit, and keep the old folder
+     * while tasks of that version may exist.
+     */
+    public function version(): int
+    {
+        return 1;
+    }
+
+    /**
+     * Whether tasks of this type may exist now. Asked when a task is created,
+     * retried, handed out, renewed and about to submit something. A type that
+     * belongs to an integration with a switch answers with that switch.
+     */
+    public function isAllowed(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Give a result that fits the schema to the domain action that uses it.
+     * It runs once, for the person the task belongs to, in the transaction
+     * that finishes the task. Throw InvalidHelperTaskResult to refuse it.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    public function applyResult(HelperTask $task, array $result): void {}
+
+    /**
+     * @param  'input'|'result'  $part
+     */
+    public function accepts(string $part, int $version, mixed $data): bool
+    {
+        return (new Validator)->validate($data, $this->schema($part, $version))->isValid();
+    }
+
+    /**
+     * @throws JsonException
+     */
+    private function schema(string $part, int $version): object
+    {
+        $path = "{$this->schemaFolder()}/{$this->name()}/v{$version}/{$part}.json";
+        $schema = json_decode((string) @file_get_contents($path), flags: JSON_THROW_ON_ERROR);
+
+        return is_object($schema) ? $schema : throw new RuntimeException("{$path} is not a schema.");
+    }
+
+    protected function schemaFolder(): string
+    {
+        return base_path('contracts/helper-tasks');
+    }
+}

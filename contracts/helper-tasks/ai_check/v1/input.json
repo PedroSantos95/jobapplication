@@ -1,0 +1,11 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:ai_check:v1:input",
+    "description": "A harmless question that shows the helper and the person's AI work.",
+    "type": "object",
+    "properties": {
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 2000 }
+    },
+    "required": ["prompt"],
+    "additionalProperties": false
+}

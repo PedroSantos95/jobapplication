@@ -21,6 +21,18 @@ export function today(): string {
     return dayOf(new Date());
 }
 
+/** Show an instant as day and time, for example `05/01/2027, 09:30`. */
+export function formatMoment(instant: string | Date): string {
+    const time = new Intl.DateTimeFormat('pt-PT', {
+        timeZone: displayTimeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).format(new Date(instant));
+
+    return `${formatDay(dayOf(instant))}, ${time}`;
+}
+
 /** Show a day as dd/mm/aaaa, for example `05/01/2027`. */
 export function formatDay(day: string): string {
     return day.split('-').reverse().join('/');

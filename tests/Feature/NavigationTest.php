@@ -23,6 +23,7 @@ class NavigationTest extends TestCase
             'Candidaturas' => ['applications.index', 'applications/Index'],
             'Perfil' => ['career-profile.show', 'career-profile/Show'],
             'Definições' => ['settings.index', 'settings/Index'],
+            'Tarefas do ajudante' => ['helper-tasks.index', 'helper/Tasks'],
         ];
     }
 

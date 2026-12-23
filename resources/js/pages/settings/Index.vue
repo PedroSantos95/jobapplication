@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { Settings } from '@lucide/vue';
-import EmptyPage from '@/components/EmptyPage.vue';
-import { Button } from '@/components/ui/button';
+import { ChevronRight, ListTodo, UserRound } from '@lucide/vue';
+import Heading from '@/components/Heading.vue';
 import { t } from '@/lib/i18n';
+import { index as helperTasks } from '@/routes/helper-tasks';
 import { edit } from '@/routes/profile';
 import { index } from '@/routes/settings';
 
@@ -12,19 +12,51 @@ defineOptions({
         breadcrumbs: [{ title: t('nav.settings'), href: index() }],
     },
 });
+
+const entries = [
+    {
+        title: t('helper_tasks.title'),
+        description: t('settings.helper_tasks_description'),
+        href: helperTasks(),
+        icon: ListTodo,
+    },
+    {
+        title: t('nav.account'),
+        description: t('settings.account_description'),
+        href: edit(),
+        icon: UserRound,
+    },
+];
 </script>
 
 <template>
     <Head :title="t('nav.settings')" />
 
-    <EmptyPage
-        :title="t('nav.settings')"
-        :empty-title="t('settings.empty_title')"
-        :empty-description="t('settings.empty_description')"
-        :icon="Settings"
-    >
-        <Button class="mt-4" variant="outline" as-child>
-            <Link :href="edit()">{{ t('nav.account') }}</Link>
-        </Button>
-    </EmptyPage>
+    <div class="w-full max-w-3xl px-4 py-6">
+        <Heading :title="t('nav.settings')" />
+
+        <ul class="divide-y rounded-xl border">
+            <li
+                v-for="entry in entries"
+                :key="entry.title"
+                class="relative flex items-center gap-4 p-4 hover:bg-accent/50"
+            >
+                <component
+                    :is="entry.icon"
+                    class="size-5 shrink-0 text-muted-foreground"
+                />
+                <div class="min-w-0 flex-1">
+                    <Link
+                        :href="entry.href"
+                        class="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                        >{{ entry.title }}</Link
+                    >
+                    <p class="text-sm text-muted-foreground">
+                        {{ entry.description }}
+                    </p>
+                </div>
+                <ChevronRight class="size-4 shrink-0 text-muted-foreground" />
+            </li>
+        </ul>
+    </div>
 </template>

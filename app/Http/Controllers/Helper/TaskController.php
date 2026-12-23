@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Http\Controllers\Helper;
+
+use App\Enums\HelperCapability;
+use App\Enums\HelperTaskState;
+use App\HelperTasks\HelperTaskQueue;
+use App\Http\Controllers\Controller;
+use App\Models\Helper;
+use App\Models\HelperTask;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * What the desktop helper can do with tasks. `contracts/README.md` is the
+ * contract. A 409 always means: stop working on this task.
+ */
+class TaskController extends Controller
+{
+    public function __construct(private HelperTaskQueue $queue) {}
+
+    public function next(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'capabilities' => ['present', 'array', 'list'],
+            'capabilities.*' => ['string'],
+            'versions' => ['present', 'array'],
+            'versions.*' => ['array', 'list'],
+            'versions.*.*' => ['integer'],
+        ]);
+
+        // A newer helper may know capabilities this app does not.
+        $capabilities = array_values(array_filter(array_map(HelperCapability::tryFrom(...), $data['capabilities'])));
+        $task = $this->queue->claim($this->helper($request), $capabilities, $data['versions']);
+
+        return response()->json(['task' => $task === null ? null : [
+            'id' => $task->id,
+            'type' => $task->type,
+            'version' => $task->version,
+            'capability' => $task->capability,
+            'attempt' => $task->attempts,
+            'input' => $task->input,
+            ...$this->lease($task),
+        ]]);
+    }
+
+    public function renew(Request $request, HelperTask $task): JsonResponse
+    {
+        $held = $this->queue->renew($task, $this->helper($request), $this->attempt($request));
+
+        return $held ? response()->json($this->lease($task)) : $this->refused($task);
+    }
+
+    public function startSubmission(Request $request, HelperTask $task): JsonResponse
+    {
+        $held = $this->queue->startSubmission($task, $this->helper($request), $this->attempt($request));
+
+        return $held ? response()->json($this->lease($task)) : $this->refused($task);
+    }
+
+    public function complete(Request $request, HelperTask $task): JsonResponse
+    {
+        $attempt = $this->attempt($request);
+        $request->validate(['result' => ['present']]);
+
+        // The body as sent. The request input has blank texts and spaces
+        // changed, and does not tell an empty object from an empty list.
+        $result = json_decode($request->getContent())->result ?? null;
+
+        if ($this->queue->complete($task, $this->helper($request), $attempt, $result)) {
+            return $this->outcome($task, 200);
+        }
+
+        return $this->outcome($task, $task->error_code === 'invalid_result' ? 422 : 409);
+    }
+
+    public function stop(Request $request, HelperTask $task): JsonResponse
+    {
+        $attempt = $this->attempt($request);
+        $data = $request->validate([
+            'state' => ['required', Rule::in([
+                HelperTaskState::Queued->value,
+                HelperTaskState::Failed->value,
+                HelperTaskState::WaitingForUser->value,
+            ])],
+            // A code and never a message, which could quote personal data.
+            'error_code' => ['required', 'string', 'max:64', 'regex:/^[a-z][a-z0-9_]*$/D'],
+        ]);
+
+        $stopped = $this->queue->stop(
+            $task,
+            $this->helper($request),
+            $attempt,
+            HelperTaskState::from($data['state']),
+            $data['error_code'],
+        );
+
+        return $stopped ? $this->outcome($task, 200) : $this->refused($task);
+    }
+
+    private function helper(Request $request): Helper
+    {
+        return $request->attributes->get('helper');
+    }
+
+    private function attempt(Request $request): int
+    {
+        return (int) $request->validate(['attempt' => ['required', 'integer', 'min:1']])['attempt'];
+    }
+
+    /**
+     * @return array{lease_seconds: int, lease_expires_at: string|null}
+     */
+    private function lease(HelperTask $task): array
+    {
+        return [
+            'lease_seconds' => (int) config('helper.lease_seconds'),
+            'lease_expires_at' => $task->lease_expires_at?->toJSON(),
+        ];
+    }
+
+    private function refused(HelperTask $task): JsonResponse
+    {
+        return $this->outcome($task, 409);
+    }
+
+    private function outcome(HelperTask $task, int $status): JsonResponse
+    {
+        return response()->json(['state' => $task->state, 'error_code' => $task->error_code], $status);
+    }
+}

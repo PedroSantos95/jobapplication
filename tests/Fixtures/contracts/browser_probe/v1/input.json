@@ -1,0 +1,11 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:browser_probe:v1:input",
+    "type": "object",
+    "properties": {
+        "text": { "type": "string" },
+        "more": { "type": "object" }
+    },
+    "required": ["text"],
+    "additionalProperties": false
+}
