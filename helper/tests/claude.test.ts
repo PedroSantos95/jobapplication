@@ -25,7 +25,9 @@ await test('Claude answers with no tools, settings or files of the person', asyn
     const claude = new ClaudeCode(() => fake.command);
 
     assert.deepEqual(await claude.run(prompt, schema, never), {
-        answer: 'Tudo pronto.',
+        result: { answer: 'Tudo pronto.' },
+        provider: 'claude',
+        model: 'claude-principal',
     });
 
     const [call] = fake.calls();

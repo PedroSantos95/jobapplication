@@ -48,6 +48,10 @@ if (args[0] === 'auth') {
                 is_error: false,
                 result: 'x',
                 structured_output: { answer: 'Tudo pronto.' },
+                modelUsage: {
+                    'claude-pequeno': { outputTokens: 9 },
+                    'claude-principal': { outputTokens: 80 },
+                },
             });
             break;
         case 'wrong-shape':

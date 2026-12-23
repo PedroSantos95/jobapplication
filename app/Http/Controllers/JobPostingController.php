@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\PrepareApplication;
 use App\Actions\SaveJobPosting;
 use App\Enums\JobSource;
 use App\Exceptions\UnreadableJobPage;
+use App\Models\Application;
 use App\Models\JobPosting;
+use App\Support\AdvertLanguage;
 use App\Support\JobLink;
 use App\Support\JobPageReader;
 use Illuminate\Http\JsonResponse;
@@ -40,9 +43,10 @@ class JobPostingController extends Controller
         ]);
     }
 
-    public function show(JobPosting $job): Response
+    public function show(JobPosting $job, PrepareApplication $applications): Response
     {
         Gate::authorize('view', $job);
+        $applicationId = Application::query()->where('job_posting_id', $job->id)->value('id');
 
         return Inertia::render('jobs/Show', [
             'job' => [
@@ -53,6 +57,10 @@ class JobPostingController extends Controller
                 ]),
                 'added_at' => $job->created_at,
             ],
+            'applicationId' => $applicationId,
+            // Only for starting an application.
+            'readiness' => $applicationId === null ? $applications->readiness() : null,
+            'advertLanguage' => AdvertLanguage::of($job),
         ]);
     }
 

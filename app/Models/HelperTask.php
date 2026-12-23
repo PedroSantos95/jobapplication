@@ -27,6 +27,8 @@ use stdClass;
  * @property HelperTaskState $state
  * @property stdClass|null $input Empty once deleted.
  * @property stdClass|null $result
+ * @property string|null $ai_provider What answered, such as `claude`.
+ * @property string|null $ai_model
  * @property string|null $error_code
  * @property int $attempts How many times it was handed out. The number names the current lease.
  * @property int $max_attempts

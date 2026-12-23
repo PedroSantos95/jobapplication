@@ -21,6 +21,15 @@ export class AiError extends Error {
 
 export type AiStatus = 'ready' | 'missing' | 'signed_out';
 
+export type AiAnswer = {
+    /** Fits the schema that was asked for. */
+    result: unknown;
+
+    /** Which AI answered, such as `claude`. */
+    provider: string;
+    model: string | null;
+};
+
 /**
  * An AI program the person has installed and signed in to. The helper runs it
  * as it is and never sees its credentials.
@@ -39,5 +48,5 @@ export interface AiProvider {
         prompt: Prompt,
         schema: Record<string, unknown>,
         signal: AbortSignal,
-    ): Promise<unknown>;
+    ): Promise<AiAnswer>;
 }

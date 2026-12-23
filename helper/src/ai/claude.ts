@@ -5,7 +5,7 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import { runProgram } from '../process.ts';
 import type { Command, Outcome } from '../process.ts';
 import { AiError } from './provider.ts';
-import type { AiProvider, AiStatus } from './provider.ts';
+import type { AiAnswer, AiProvider, AiStatus } from './provider.ts';
 import { buildPrompt, SYSTEM_PROMPT } from './prompt.ts';
 import type { Prompt } from './prompt.ts';
 
@@ -43,6 +43,7 @@ type Envelope = {
     api_error?: string | null;
     api_error_status?: number | null;
     structured_output?: unknown;
+    modelUsage?: Record<string, { outputTokens?: number }>;
 };
 
 /** The unmodified Claude Code on this computer, with the person's own plan. */
@@ -100,7 +101,7 @@ export class ClaudeCode implements AiProvider {
         prompt: Prompt,
         schema: Record<string, unknown>,
         signal: AbortSignal,
-    ): Promise<unknown> {
+    ): Promise<AiAnswer> {
         const command = this.find();
 
         if (command === null) {
@@ -131,7 +132,7 @@ export class ClaudeCode implements AiProvider {
     }
 }
 
-function readResult(outcome: Outcome): unknown {
+function readResult(outcome: Outcome): AiAnswer {
     if (outcome.end === 'timeout') {
         throw new AiError('ai_timeout');
     }
@@ -163,7 +164,20 @@ function readResult(outcome: Outcome): unknown {
         throw new AiError('invalid_result');
     }
 
-    return envelope.structured_output;
+    return {
+        result: envelope.structured_output,
+        provider: 'claude',
+        model: mainModel(envelope),
+    };
+}
+
+/** Claude Code may use a small model on the side. The main one writes most. */
+function mainModel({ modelUsage = {} }: Envelope): string | null {
+    const [main] = Object.entries(modelUsage).sort(
+        ([, a], [, b]) => (b.outputTokens ?? 0) - (a.outputTokens ?? 0),
+    );
+
+    return main?.[0] ?? null;
 }
 
 function classifyError(

@@ -11,7 +11,21 @@ export const aiTasks: Record<string, Record<number, AiTask>> = {
     ai_check: {
         1: (input) => ({ instructions: String(input['prompt']) }),
     },
+    tailor_application: {
+        // The contact stays out: the web app writes it into the documents.
+        1: ({ instructions, job, profile }) => ({
+            instructions: String(instructions),
+            data: {
+                job: advert(job as Record<string, string>),
+                profile: JSON.stringify(profile, null, 1),
+            },
+        }),
+    },
 };
+
+function advert({ title, company, description }: Record<string, string>) {
+    return `${title}\n${company}\n\n${description}`;
+}
 
 export function knownVersions(tasks = aiTasks): Record<string, number[]> {
     return Object.fromEntries(

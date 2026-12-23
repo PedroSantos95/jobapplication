@@ -6,7 +6,8 @@ How the web app and the desktop helper work together. Both read the JSON Schemas
 
 `helper-tasks/<type>/v<version>/input.json` and `result.json`, in JSON Schema 2020-12. A change that an older helper or a waiting task would not fit is a new version in a new folder. Keep the old folder while tasks of that version may exist. An accepted input or result is always a JSON object.
 
-`ai_check` asks a harmless question, to show that the helper and the person's AI work.
+- `ai_check` asks a harmless question, to show that the helper and the person's AI work.
+- `tailor_application` writes a CV, a letter and an email for one job. The AI gets `instructions` as they are, and `job` and `profile` marked as data. It never gets `contact`. The web app refuses a result that names a fact outside `profile` or puts a line under the wrong job.
 
 ## Linking
 
@@ -22,16 +23,17 @@ A helper gets its token with `POST /api/helper/v1/link`, the only request withou
 
 Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept: application/json` and `Authorization: Bearer <helper token>`. The token sees only the tasks of the person it belongs to. Send the version of the helper in `X-Helper-Version`.
 
-| Path                    | Body                             | Answer                                                               |
-| ----------------------- | -------------------------------- | -------------------------------------------------------------------- |
-| `tasks/next`            | `capabilities`, `versions`       | `task`, or `null` when there is nothing to do                        |
-| `tasks/{id}/renew`      | `attempt`                        | `lease_seconds`, `lease_expires_at`                                  |
-| `tasks/{id}/submission` | `attempt`                        | The same. Ask right before submitting anything, and only then submit |
-| `tasks/{id}/result`     | `attempt`, `result`              | `state`, `error_code`                                                |
-| `tasks/{id}/stop`       | `attempt`, `state`, `error_code` | `state`, `error_code`                                                |
+| Path                    | Body                                     | Answer                                                               |
+| ----------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
+| `tasks/next`            | `capabilities`, `versions`               | `task`, or `null` when there is nothing to do                        |
+| `tasks/{id}/renew`      | `attempt`                                | `lease_seconds`, `lease_expires_at`                                  |
+| `tasks/{id}/submission` | `attempt`                                | The same. Ask right before submitting anything, and only then submit |
+| `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model` | `state`, `error_code`                                                |
+| `tasks/{id}/stop`       | `attempt`, `state`, `error_code`         | `state`, `error_code`                                                |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
 - A task has `id`, `type`, `version`, `capability`, `attempt`, `input`, `lease_seconds` and `lease_expires_at`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
+- With a result of an AI task, `provider` and `model` say what answered, such as `claude` and the name of the model. Both may be missing or `null`.
 - `stop` gives the task up. `state` is `queued` to let it run again, `failed`, or `waiting_for_user` when the person has to do something first. `error_code` is a code such as `signed_out`, in lower case with underscores. Never send a message, which could quote personal data. The answer has the state the task really got.
 
 The codes of the helper for AI tasks, and the state it asks for:

@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AiError } from './ai/provider.ts';
-import type { AiErrorCode, AiProvider } from './ai/provider.ts';
+import type { AiAnswer, AiErrorCode, AiProvider } from './ai/provider.ts';
 import {
     ForbiddenError,
     NotHeldError,
@@ -163,9 +163,9 @@ export class Worker {
         this.log(t('work.started', { id: task.id }));
 
         try {
-            const result = await this.answer(task, signal);
+            const answer = await this.answer(task, signal);
             const accepted = await this.insist(
-                () => this.api.complete(task, result, signal),
+                () => this.api.complete(task, answer, signal),
                 signal,
             );
 
@@ -182,7 +182,7 @@ export class Worker {
         }
     }
 
-    private async answer(task: Task, signal: AbortSignal): Promise<unknown> {
+    private async answer(task: Task, signal: AbortSignal): Promise<AiAnswer> {
         const prompt = aiTasks[task.type]?.[task.version];
 
         if (prompt === undefined) {

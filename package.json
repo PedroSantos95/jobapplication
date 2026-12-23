@@ -6,7 +6,7 @@
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "dev": "vp dev",
-        "check": "vp check && node --test tests/js/utils.test.mjs tests/js/i18n.test.mjs tests/js/dates.test.mjs tests/js/careerFacts.test.mjs tests/js/jobs.test.mjs tests/js/helperTasks.test.mjs tests/js/helpers.test.mjs",
+        "check": "vp check && node --test tests/js/utils.test.mjs tests/js/i18n.test.mjs tests/js/dates.test.mjs tests/js/careerFacts.test.mjs tests/js/jobs.test.mjs tests/js/helperTasks.test.mjs tests/js/helpers.test.mjs tests/js/applications.test.mjs",
         "check:fix": "vp check --fix",
         "types:check": "vue-tsc --noEmit",
         "helper:check": "npm run check --prefix helper"

@@ -147,8 +147,10 @@ class HelperTaskQueue
      * Check, store and apply a result. True when the task has succeeded with
      * it, now or by an earlier copy of the same request. When false, the
      * state tells a refused result from an invalid one, which fails the task.
+     *
+     * @param  array{provider?: string|null, model?: string|null}  $ai  What answered, when the helper says so
      */
-    public function complete(HelperTask $task, Helper $helper, int $attempt, mixed $result): bool
+    public function complete(HelperTask $task, Helper $helper, int $attempt, mixed $result, array $ai = []): bool
     {
         if ($this->alreadyCompleted($task, $helper, $attempt, $result)) {
             return true;
@@ -167,9 +169,13 @@ class HelperTaskQueue
         }
 
         try {
-            $completed = DB::transaction(function () use ($task, $type, $result): bool {
+            $completed = DB::transaction(function () use ($task, $type, $result, $ai): bool {
                 // First, so only one of two equal requests applies the result.
-                if (! $this->move($task, HelperTaskState::Succeeded, ['result' => $result])) {
+                if (! $this->move($task, HelperTaskState::Succeeded, [
+                    'result' => $result,
+                    'ai_provider' => $ai['provider'] ?? null,
+                    'ai_model' => $ai['model'] ?? null,
+                ])) {
                     return false;
                 }
 

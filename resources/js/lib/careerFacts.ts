@@ -305,7 +305,7 @@ export function formatMonth(month: string): string {
 }
 
 /** The months of a fact, for example `01/2024 – atualmente`. */
-export function formatPeriod(fact: CareerFact): string {
+export function formatPeriod(fact: Pick<CareerFact, 'data'>): string {
     const from = toFormValue(fact.data.start);
     const to = toFormValue(fact.data.end);
 
@@ -326,7 +326,7 @@ export function factTitle(fact: CareerFact): string {
 }
 
 /** The second line of a fact in a list. */
-export function factDetails(fact: CareerFact): string {
+export function factDetails(fact: Pick<CareerFact, 'kind' | 'data'>): string {
     const { data } = fact;
     const parts: string[] = [];
 

@@ -1,3 +1,4 @@
+import type { AiAnswer } from './ai/provider.ts';
 import type { Link } from './link.ts';
 
 /** `contracts/README.md` describes the API. */
@@ -93,12 +94,12 @@ export class HelperApi {
     /** False when the web app refused the result, which fails the task. */
     async complete(
         task: Task,
-        result: unknown,
+        { result, provider, model }: AiAnswer,
         signal?: AbortSignal,
     ): Promise<boolean> {
         const response = await this.request(
             `tasks/${task.id}/result`,
-            { attempt: task.attempt, result },
+            { attempt: task.attempt, result, provider, model },
             signal,
         );
 

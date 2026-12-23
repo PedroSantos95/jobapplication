@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
 use App\Http\Controllers\CareerProfileController;
@@ -31,7 +32,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('{job}/archive', 'archive')->whereNumber('job')->name('archive');
         Route::patch('{job}/restore', 'restore')->whereNumber('job')->name('restore');
     });
-    Route::inertia('applications', 'applications/Index')->name('applications.index');
+    Route::name('applications.')->controller(ApplicationController::class)->group(function () {
+        Route::get('applications', 'index')->name('index');
+        Route::get('applications/{application}', 'show')->whereNumber('application')->name('show');
+        Route::post('applications/{application}/drafts', 'again')->whereNumber('application')->name('again');
+        Route::post('jobs/{job}/application', 'store')->whereNumber('job')->name('store');
+    });
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
     Route::prefix('career-profile/facts')->name('career-facts.')->controller(CareerFactController::class)->group(function () {
         Route::post('/', 'store')->name('store');

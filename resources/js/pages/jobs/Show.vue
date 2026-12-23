@@ -1,21 +1,36 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
-import { Archive, ArchiveRestore, ExternalLink } from '@lucide/vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import {
+    Archive,
+    ArchiveRestore,
+    ClipboardList,
+    ExternalLink,
+    Sparkles,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import {
     archive,
     restore,
 } from '@/actions/App/Http/Controllers/JobPostingController';
+import PrepareDialog from '@/components/applications/PrepareDialog.vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import type { DraftLanguage, Readiness } from '@/lib/applications';
 import { dayOf, formatDay } from '@/lib/dates';
 import { t } from '@/lib/i18n';
 import { formatPlace, formatSalary, siteOf } from '@/lib/jobs';
 import type { Job } from '@/lib/jobs';
+import { show as showApplication, store } from '@/routes/applications';
 import { index } from '@/routes/jobs';
 
-const props = defineProps<{ job: Job }>();
+const props = defineProps<{
+    job: Job;
+    applicationId: number | null;
+    /** Only while there is no application. */
+    readiness: Readiness | null;
+    advertLanguage: DraftLanguage;
+}>();
 
 defineOptions({
     layout: {
@@ -24,6 +39,7 @@ defineOptions({
 });
 
 const processing = ref(false);
+const preparing = ref(false);
 
 const day = (instant: string | null) => instant && formatDay(dayOf(instant));
 
@@ -82,6 +98,16 @@ function toggleArchived(): void {
         </Alert>
 
         <div class="mb-6 flex flex-wrap gap-2">
+            <Button v-if="applicationId !== null" as-child>
+                <Link :href="showApplication(applicationId)">
+                    <ClipboardList />
+                    {{ t('applications.open') }}
+                </Link>
+            </Button>
+            <Button v-else @click="preparing = true">
+                <Sparkles />
+                {{ t('applications.prepare') }}
+            </Button>
             <Button v-if="job.url" variant="outline" as-child>
                 <a
                     :href="job.url"
@@ -106,6 +132,16 @@ function toggleArchived(): void {
                 {{ job.archived_at ? t('jobs.restore') : t('jobs.archive') }}
             </Button>
         </div>
+
+        <PrepareDialog
+            v-if="readiness"
+            v-model:open="preparing"
+            :title="t('applications.prepare')"
+            :description="t('applications.prepare_description')"
+            :url="store(job.id).url"
+            :language="advertLanguage"
+            :readiness="readiness"
+        />
 
         <section class="border-t pt-6" aria-labelledby="job-details">
             <h3 id="job-details" class="mb-3 font-medium">

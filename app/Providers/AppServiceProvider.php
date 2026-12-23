@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\HelperTasks\AiCheck;
 use App\HelperTasks\HelperTaskTypes;
+use App\HelperTasks\TailorApplication;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(HelperTaskTypes::class, function (): HelperTaskTypes {
             $types = new HelperTaskTypes;
-            $types->register(new AiCheck);
+            $types->register(new AiCheck, new TailorApplication);
 
             return $types;
         });

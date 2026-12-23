@@ -10,6 +10,7 @@ use App\Models\Helper;
 use App\Models\HelperTask;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /**
@@ -62,13 +63,17 @@ class TaskController extends Controller
     public function complete(Request $request, HelperTask $task): JsonResponse
     {
         $attempt = $this->attempt($request);
-        $request->validate(['result' => ['present']]);
+        $ai = $request->validate([
+            'result' => ['present'],
+            'provider' => ['nullable', 'string', 'max:32', 'regex:/^[a-z][a-z0-9_-]*$/D'],
+            'model' => ['nullable', 'string', 'max:100', 'regex:/^[\w.:@\/\[\]-]+$/D'],
+        ]);
 
         // The body as sent. The request input has blank texts and spaces
         // changed, and does not tell an empty object from an empty list.
         $result = json_decode($request->getContent())->result ?? null;
 
-        if ($this->queue->complete($task, $this->helper($request), $attempt, $result)) {
+        if ($this->queue->complete($task, $this->helper($request), $attempt, $result, Arr::only($ai, ['provider', 'model']))) {
             return $this->outcome($task, 200);
         }
 
