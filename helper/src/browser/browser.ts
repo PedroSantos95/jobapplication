@@ -7,9 +7,10 @@ import { BrowserError } from './errors.ts';
 
 /**
  * Each profile is a separate browser, with its own sessions. `linkedin` has
- * the person's LinkedIn session, and `general` is for every other site.
+ * the person's LinkedIn session, `visitor` is for public pages that must be
+ * seen without any session, and `general` is for every other site.
  */
-export type Profile = 'linkedin' | 'general';
+export type Profile = 'linkedin' | 'visitor' | 'general';
 
 type Options = {
     findProgram?: () => string | null;

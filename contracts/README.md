@@ -4,7 +4,7 @@ How the web app and the desktop helper work together. Both read the JSON Schemas
 
 ## Schemas
 
-`helper-tasks/<type>/v<version>/input.json` and `result.json`, in JSON Schema 2020-12. A change that an older helper or a waiting task would not fit is a new version in a new folder. Keep the old folder while tasks of that version may exist. An accepted input or result is always a JSON object.
+`helper-tasks/<type>/v<version>/input.json` and `result.json`, in JSON Schema 2020-12. A type that sends its work piece by piece also has `part.json`. A change that an older helper or a waiting task would not fit is a new version in a new folder. Keep the old folder while tasks of that version may exist. An accepted input or result is always a JSON object.
 
 - `ai_check` asks a harmless question, to show that the helper and the person's AI work.
 - `assess_fit` compares the profile with what one to five jobs ask for. The AI gets `instructions` as they are, and `jobs` and `profile` marked as data. It answers for every job, by `id`, and gives no score: the web app works it out. Each requirement has a `quote`, which the web app looks for in the advert. The web app refuses a result that names a fact outside `profile`, or that is not about exactly the jobs given.
@@ -13,6 +13,7 @@ How the web app and the desktop helper work together. Both read the JSON Schemas
 
 - `linkedin_connect` opens LinkedIn in the window of the helper and waits up to ten minutes while the person signs in. The result says only whether there is a session.
 - `linkedin_disconnect` deletes that session from the computer.
+- `linkedin_search` reads the public job pages of LinkedIn in a window without any session. It sends each job as a part, as soon as it is read, with only what describes the job. `job` is `null` when the job is gone or its page could not be read. The result says only whether there may be more jobs than the maximum in the input.
 
 ## Linking
 
@@ -33,14 +34,16 @@ Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept:
 | `tasks/next`            | `capabilities`, `versions`               | `task`, or `null` when there is nothing to do                        |
 | `tasks/{id}/renew`      | `attempt`                                | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
 | `tasks/{id}/submission` | `attempt`                                | The same. Ask right before submitting anything, and only then submit |
+| `tasks/{id}/part`       | `attempt`, `part`                        | `state`, `error_code`                                                |
 | `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model` | `state`, `error_code`                                                |
 | `tasks/{id}/stop`       | `attempt`, `state`, `error_code`         | `state`, `error_code`                                                |
 | `linkedin/report`       | `event`                                  | `paused`                                                             |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
 - A task has `id`, `type`, `version`, `capability`, `attempt`, `input`, `lease_seconds`, `lease_expires_at` and `linkedin_enabled`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
-- `linkedin_enabled` says whether anything may be done on LinkedIn right now. When it is `false` or missing, open nothing there. The web app also answers 409 to `renew`, `submission` and `result` of a LinkedIn task once it is off, except the result of one that got a yes to `submission`.
+- `linkedin_enabled` says whether anything may be done on LinkedIn right now. When it is `false` or missing, open nothing there. The web app also answers 409 to `renew`, `submission`, `part` and `result` of a LinkedIn task once it is off, except the result of one that got a yes to `submission`.
 - With a result of an AI task, `provider` and `model` say what answered, such as `claude` and the name of the model. Both may be missing or `null`.
+- `part` is a piece of the work that stays whatever becomes of the task, for types with a `part.json`. Send it before going on, and send the same one again when there is no answer. After a 409 or 422, stop.
 - `stop` gives the task up. `state` is `queued` to let it run again, `failed`, or `waiting_for_user` when the person has to do something first. `error_code` is a code such as `signed_out`, in lower case with underscores. Never send a message, which could quote personal data. The answer has the state the task really got.
 
 The codes of the helper for AI tasks, and the state it asks for:
@@ -63,6 +66,7 @@ The codes for browser tasks:
 | `browser_closed`      | `waiting_for_user` | The person closed the window                                  |
 | `browser_error`       | `queued`           | Any other problem of the browser                              |
 | `address_not_allowed` | `failed`           | A page led to a site the task may not open                    |
+| `page_not_recognized` | `failed`           | A page does not look as expected, so nothing was read from it |
 | `not_allowed`         | `failed`           | LinkedIn is switched off. The helper opened nothing there     |
 | `linkedin_<event>`    | `waiting_for_user` | LinkedIn objected. The event is one of those that pause below |
 
@@ -74,7 +78,7 @@ The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired
 | 403    | The person may no longer use the app                                                                         |
 | 404    | No such task for this person                                                                                 |
 | 409    | The helper does not hold the task: it was cancelled, expired or finished. Stop working on it, submit nothing |
-| 422    | With `state`, the result was invalid and the task failed. With `errors`, the request was malformed           |
+| 422    | With `state`, the result or part was invalid and the task failed. With `errors`, the request was malformed   |
 | 429    | Too many requests. Wait for `Retry-After`                                                                    |
 | 5xx    | Nothing changed. Send the same request again                                                                 |
 
@@ -104,7 +108,7 @@ Never send anything else about the account, such as an address, a name or text f
 | `queued`           | `running`          | A helper takes it                                                                                              |
 | `queued`           | `cancelled`        | The person cancels, its type is switched off, or it waited until its data was deleted                          |
 | `running`          | `succeeded`        | A valid result arrives in time                                                                                 |
-| `running`          | `failed`           | The result is invalid, the helper gives up, or it was the last attempt                                         |
+| `running`          | `failed`           | The result or a part is invalid, the helper gives up, or it was the last attempt                               |
 | `running`          | `queued`           | The lease ends or the helper gives it back, with attempts left and nothing submitted                           |
 | `running`          | `waiting_for_user` | The helper needs the person, or it stopped or its type was switched off when something may have been submitted |
 | `running`          | `cancelled`        | The person cancels, or its type is switched off                                                                |

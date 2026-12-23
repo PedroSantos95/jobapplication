@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_search:v1:result",
+    "description": "The jobs were already sent as parts.",
+    "type": "object",
+    "properties": {
+        "more": {
+            "description": "Whether it stopped at the maximum, so there may be more jobs.",
+            "type": "boolean"
+        }
+    },
+    "required": ["more"],
+    "additionalProperties": false
+}

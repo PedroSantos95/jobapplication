@@ -1,0 +1,39 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_search:v1:input",
+    "description": "What to look for on the public job pages of LinkedIn, and how far to go.",
+    "type": "object",
+    "properties": {
+        "keywords": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "location": { "type": ["string", "null"], "maxLength": 100 },
+        "remote": {
+            "description": "Only remote jobs.",
+            "type": "boolean"
+        },
+        "posted_within": {
+            "description": "Null for any time.",
+            "enum": ["day", "week", "month", null]
+        },
+        "max_pages": {
+            "description": "Pages of results to open.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+        },
+        "max_jobs": {
+            "description": "Jobs to open.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+        }
+    },
+    "required": [
+        "keywords",
+        "location",
+        "remote",
+        "posted_within",
+        "max_pages",
+        "max_jobs"
+    ],
+    "additionalProperties": false
+}

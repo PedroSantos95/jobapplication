@@ -212,10 +212,11 @@ class JobPostingTest extends TestCase
 
     public function test_a_person_cannot_set_what_only_imports_know(): void
     {
-        $this->add(['external_id' => '9', 'source' => 'linkedin', 'user_id' => $this->other->id, 'archived_at' => now()]);
+        $this->add(['external_id' => '9', 'easy_apply' => true, 'source' => 'linkedin', 'user_id' => $this->other->id, 'archived_at' => now()]);
         $job = JobPosting::query()->sole();
 
         $this->assertNull($job->external_id);
+        $this->assertNull($job->easy_apply);
         $this->assertSame(JobSource::Text, $job->source);
         $this->assertNull($job->archived_at);
     }

@@ -69,10 +69,22 @@ abstract class HelperTaskType
     public function applyResult(HelperTask $task, array $result): void {}
 
     /**
-     * @param  'input'|'result'  $part
+     * Keep a piece of the work of a task that is still running. The type needs
+     * a `part.json` schema. The same piece may arrive again.
+     *
+     * @param  array<string, mixed>  $part
+     */
+    public function applyPart(HelperTask $task, array $part): void {}
+
+    /**
+     * @param  'input'|'part'|'result'  $part
      */
     public function accepts(string $part, int $version, mixed $data): bool
     {
+        if ($part === 'part' && ! is_file($this->schemaPath($part, $version))) {
+            return false;
+        }
+
         return (new Validator)->validate($data, $this->schema($part, $version))->isValid();
     }
 
@@ -81,10 +93,15 @@ abstract class HelperTaskType
      */
     private function schema(string $part, int $version): object
     {
-        $path = "{$this->schemaFolder()}/{$this->name()}/v{$version}/{$part}.json";
+        $path = $this->schemaPath($part, $version);
         $schema = json_decode((string) @file_get_contents($path), flags: JSON_THROW_ON_ERROR);
 
         return is_object($schema) ? $schema : throw new RuntimeException("{$path} is not a schema.");
+    }
+
+    private function schemaPath(string $part, int $version): string
+    {
+        return "{$this->schemaFolder()}/{$this->name()}/v{$version}/{$part}.json";
     }
 
     protected function schemaFolder(): string

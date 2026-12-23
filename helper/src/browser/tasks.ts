@@ -12,6 +12,9 @@ export type BrowserWork = {
     /** Delete the profile of the task, with its sessions. */
     forget: () => Promise<void>;
 
+    /** Send a piece of the result that stays whatever becomes of the task. */
+    keep: (part: Record<string, unknown>) => Promise<void>;
+
     /**
      * Call it right before submitting anything, and submit only if it
      * resolves. From then on the task is never repeated by itself.

@@ -164,6 +164,33 @@ class HelperTaskQueue
     }
 
     /**
+     * Apply a piece of the work now, so it stays whatever becomes of the task.
+     * One that does not fit the schema fails the task.
+     */
+    public function keepPart(HelperTask $task, Helper $helper, int $attempt, mixed $part): bool
+    {
+        if (! $this->holds($task, $helper, $attempt) || ! $this->allowedOrStopped($task)) {
+            return false;
+        }
+
+        $type = $this->types->get($task->type);
+
+        if (! $part instanceof stdClass || ! $type->accepts('part', $task->version, $part)) {
+            $this->failInvalid($task);
+
+            return false;
+        }
+
+        try {
+            DB::transaction(fn () => $type->applyPart($task, $this->toArray($part)));
+        } catch (Throwable $exception) {
+            throw $this->withoutData($task, $exception);
+        }
+
+        return true;
+    }
+
+    /**
      * Check, store and apply a result. True when the task has succeeded with
      * it, now or by an earlier copy of the same request. When false, the
      * state tells a refused result from an invalid one, which fails the task.
@@ -204,7 +231,7 @@ class HelperTaskQueue
                     return false;
                 }
 
-                $type->applyResult($task, json_decode(json_encode($result, JSON_THROW_ON_ERROR), true));
+                $type->applyResult($task, $this->toArray($result));
 
                 return true;
             });
@@ -215,15 +242,7 @@ class HelperTaskQueue
         } catch (Throwable $exception) {
             $task->refresh();
 
-            // The original may quote the result, so it must not reach the logs.
-            throw new RuntimeException(sprintf(
-                'Applying the result of helper task %s (%s) failed with %s at %s:%d.',
-                $task->id,
-                $task->type,
-                $exception::class,
-                basename($exception->getFile()),
-                $exception->getLine(),
-            ));
+            throw $this->withoutData($task, $exception);
         }
 
         return $completed || $this->alreadyCompleted($task, $helper, $attempt, $result);
@@ -344,6 +363,27 @@ class HelperTaskQueue
         }
 
         return $this->move($task, $to, ['error_code' => $errorCode]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function toArray(stdClass $data): array
+    {
+        return json_decode(json_encode($data, JSON_THROW_ON_ERROR), true);
+    }
+
+    /** The original may quote the result, so it must not reach the logs. */
+    private function withoutData(HelperTask $task, Throwable $exception): RuntimeException
+    {
+        return new RuntimeException(sprintf(
+            'Applying the result of helper task %s (%s) failed with %s at %s:%d.',
+            $task->id,
+            $task->type,
+            $exception::class,
+            basename($exception->getFile()),
+            $exception->getLine(),
+        ));
     }
 
     private function failInvalid(HelperTask $task): void

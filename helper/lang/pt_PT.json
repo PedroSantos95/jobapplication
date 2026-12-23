@@ -36,6 +36,7 @@
     "error.browser_closed": "a janela do navegador foi fechada.",
     "error.browser_error": "o navegador teve um problema.",
     "error.address_not_allowed": "a página levava a um site que esta tarefa não pode abrir.",
+    "error.page_not_recognized": "a página não tem o aspeto esperado, por isso não li nada dela.",
     "error.not_allowed": "este tipo de tarefa está desligado.",
     "error.linkedin_captcha": "o LinkedIn mostrou um CAPTCHA. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
     "error.linkedin_security_check": "o LinkedIn pediu uma verificação de segurança. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",

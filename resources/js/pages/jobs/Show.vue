@@ -69,6 +69,12 @@ const rows = computed(() => {
             label: t('jobs.field.source'),
             value: t(`jobs.source.${job.source}`),
         },
+        {
+            label: t('jobs.field.easy_apply'),
+            value:
+                job.easy_apply !== null &&
+                t(job.easy_apply ? 'common.yes' : 'common.no'),
+        },
         { label: t('jobs.field.added_at'), value: day(job.added_at) },
     ].filter((row) => row.value);
 });

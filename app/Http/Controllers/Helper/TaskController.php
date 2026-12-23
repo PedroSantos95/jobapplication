@@ -61,6 +61,18 @@ class TaskController extends Controller
         return $held ? response()->json($this->lease($task)) : $this->refused($task);
     }
 
+    public function keepPart(Request $request, HelperTask $task): JsonResponse
+    {
+        $attempt = $this->attempt($request);
+        $request->validate(['part' => ['present']]);
+
+        // As sent, like a result.
+        $part = json_decode($request->getContent())->part ?? null;
+        $kept = $this->queue->keepPart($task, $this->helper($request), $attempt, $part);
+
+        return $this->outcome($task, $kept ? 200 : $this->refusal($task));
+    }
+
     public function complete(Request $request, HelperTask $task): JsonResponse
     {
         $attempt = $this->attempt($request);
@@ -78,7 +90,7 @@ class TaskController extends Controller
             return $this->outcome($task, 200);
         }
 
-        return $this->outcome($task, $task->error_code === 'invalid_result' ? 422 : 409);
+        return $this->outcome($task, $this->refusal($task));
     }
 
     public function stop(Request $request, HelperTask $task): JsonResponse
@@ -130,6 +142,11 @@ class TaskController extends Controller
     private function refused(HelperTask $task): JsonResponse
     {
         return $this->outcome($task, 409);
+    }
+
+    private function refusal(HelperTask $task): int
+    {
+        return $task->error_code === 'invalid_result' ? 422 : 409;
     }
 
     private function outcome(HelperTask $task, int $status): JsonResponse

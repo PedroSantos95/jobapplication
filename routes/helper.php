@@ -10,6 +10,7 @@ Route::controller(TaskController::class)->prefix('tasks')->name('tasks.')->group
     Route::post('next', 'next')->name('next');
     Route::post('{task}/renew', 'renew')->name('renew');
     Route::post('{task}/submission', 'startSubmission')->name('submission');
+    Route::post('{task}/part', 'keepPart')->name('part');
     Route::post('{task}/result', 'complete')->name('result');
     Route::post('{task}/stop', 'stop')->name('stop');
 });

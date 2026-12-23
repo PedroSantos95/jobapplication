@@ -26,6 +26,7 @@ export async function fakeWebApp(context: TestContext, queued: Task[] = []) {
     const answers: Record<string, () => Answer> = {
         next: () => ({ status: 200, body: { task: queued.shift() ?? null } }),
         renew: () => ({ status: 200, body: { lease_seconds: 1 } }),
+        part: () => ({ status: 200, body: { state: 'running' } }),
         result: () => ({ status: 200, body: { state: 'succeeded' } }),
         stop: () => ({ status: 200, body: { state: 'queued' } }),
         link: () => ({ status: 201, body: { token: TOKEN } }),

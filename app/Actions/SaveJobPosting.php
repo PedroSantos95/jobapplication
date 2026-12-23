@@ -38,7 +38,35 @@ class SaveJobPosting
      */
     public function handle(JobSource $source, array $data): JobPosting
     {
+        return $this->save($source, $this->validate($data));
+    }
+
+    /**
+     * Save a job an import found. One the person already has gets what the
+     * source says now. What the source leaves out stays, and so does the
+     * archive.
+     *
+     * @param  array<string, mixed>  $data  The fields in `rules()`
+     *
+     * @throws ValidationException
+     */
+    public function import(JobSource $source, array $data): JobPosting
+    {
         $data = $this->validate($data);
+        $job = $this->save($source, $data);
+
+        if (! $job->wasRecentlyCreated) {
+            $job->update($this->news($data));
+        }
+
+        return $job;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function save(JobSource $source, array $data): JobPosting
+    {
         $link = isset($data['url']) ? JobLink::parse($data['url']) : null;
 
         $values = [
@@ -103,6 +131,7 @@ class SaveJobPosting
             'salary_period' => ['nullable', 'required_with:salary_min,salary_max', Rule::enum(SalaryPeriod::class)],
             'language' => ['nullable', 'string', 'regex:/^[a-z]{2}$/D'],
             'description' => ['required', 'string', 'max:50000'],
+            'easy_apply' => ['nullable', 'boolean'],
             'published_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date'],
         ];
@@ -125,6 +154,31 @@ class SaveJobPosting
         $names = Arr::mapWithKeys(array_keys($rules), fn (string $field) => [$field => Str::lcfirst(__("jobs.field.{$field}"))]);
 
         return Validator::make($data, $rules, attributes: $names)->validate();
+    }
+
+    /**
+     * What to change in a known job. How it was found never changes.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function news(array $data): array
+    {
+        $data = [
+            ...$data,
+            'published_at' => $this->utc($data['published_at'] ?? null),
+            'expires_at' => $this->utc($data['expires_at'] ?? null),
+        ];
+        $news = Arr::whereNotNull(Arr::except($data, ['external_id', 'url']));
+
+        // These only mean something together.
+        foreach (['location' => ['country'], 'salary_currency' => ['salary_min', 'salary_max', 'salary_period']] as $field => $with) {
+            if (isset($news[$field])) {
+                $news = [...$news, ...array_fill_keys($with, null), ...Arr::only($data, $with)];
+            }
+        }
+
+        return $news;
     }
 
     private function utc(?string $instant): ?string

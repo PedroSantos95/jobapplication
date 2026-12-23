@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property SalaryPeriod|null $salary_period
  * @property string|null $language
  * @property string $description
+ * @property bool|null $easy_apply Whether one applies on LinkedIn itself. Empty when unknown.
  * @property Carbon|null $published_at
  * @property Carbon|null $expires_at
  * @property Carbon|null $archived_at
@@ -44,7 +45,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'source', 'external_id', 'url', 'normalized_url', 'title', 'company', 'location', 'country', 'work_mode',
     'contract_type', 'salary_min', 'salary_max', 'salary_currency', 'salary_period', 'language', 'description',
-    'published_at', 'expires_at', 'archived_at',
+    'easy_apply', 'published_at', 'expires_at', 'archived_at',
 ])]
 class JobPosting extends UserOwnedModel
 {
@@ -94,6 +95,7 @@ class JobPosting extends UserOwnedModel
             'salary_min' => 'decimal:2',
             'salary_max' => 'decimal:2',
             'salary_period' => SalaryPeriod::class,
+            'easy_apply' => 'boolean',
             'published_at' => 'datetime',
             'expires_at' => 'datetime',
             'archived_at' => 'datetime',

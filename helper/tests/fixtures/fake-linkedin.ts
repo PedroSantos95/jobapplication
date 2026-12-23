@@ -2,6 +2,13 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { LinkedInSite } from '../../src/linkedin/tasks.ts';
+import {
+    changedPage,
+    emptyPage,
+    jobPage,
+    resultsPage,
+} from './linkedin-pages.ts';
+import type { JobPage } from './linkedin-pages.ts';
 
 export const PASSWORD = 'palavra-passe-sintetica';
 export const COOKIE = 'cookie-sintetico';
@@ -31,19 +38,75 @@ const pages: Record<string, string> = {
 
 /**
  * A local site that imitates the pages of LinkedIn the helper has to know.
- * `show` makes the home page go to another one.
+ * `show` makes the home page go to another one. `results` has the jobs of each
+ * page of a search, and `jobs` what the page of a job shows.
  */
 export async function startFakeLinkedIn(port = 0) {
-    const state = { show: null as string | null, status: 200 };
+    const state = {
+        show: null as string | null,
+        status: 200,
+        results: [] as string[][] | 'changed',
+        jobs: {} as Record<string, JobPage>,
+    };
     const visits: string[] = [];
+    const searches: Record<string, string>[] = [];
+
+    /** The cookies that came with each page about jobs. */
+    const jobCookies: string[] = [];
     const server = createServer((request, response) => {
-        const { pathname } = new URL(request.url ?? '/', 'http://x');
+        const { pathname, searchParams } = new URL(
+            request.url ?? '/',
+            'http://x',
+        );
+        const show = (body: string, status = 200) =>
+            response
+                .writeHead(status, {
+                    'Content-Type': 'text/html; charset=utf-8',
+                    'Set-Cookie': 'visitante=1; Path=/; Max-Age=86400',
+                })
+                .end(body);
         const go = (to: string, headers = {}) =>
             response.writeHead(302, { Location: to, ...headers }).end();
         visits.push(pathname);
         request.resume();
 
-        if (pathname === '/checkpoint/lg/login-submit') {
+        if (/^\/jobs\/(search|view)/.test(pathname)) {
+            jobCookies.push(request.headers.cookie ?? '');
+        }
+
+        const id = /^\/jobs\/view\/(\d+)$/.exec(pathname)?.[1];
+
+        if (pathname === '/jobs/search') {
+            const search = Object.fromEntries(searchParams);
+            searches.push(search);
+            let start = Number(search['start'] ?? 0);
+
+            if (state.results === 'changed') {
+                return show(changedPage);
+            }
+
+            const ids = state.results.find((page) => {
+                start -= page.length;
+
+                return start < 0;
+            });
+            show(ids ? resultsPage(ids, search['keywords']!) : emptyPage);
+        } else if (id !== undefined) {
+            const kind = state.jobs[id] ?? 'structured';
+
+            switch (kind) {
+                case 'gone':
+                    return show(page('404', ''), 404);
+                case 'elsewhere':
+                    return go('/jobs/search?keywords=outras');
+                case 'captcha':
+                    return go('/captcha');
+                case 'changed':
+                    return show(changedPage);
+                default:
+                    show(jobPage(id, kind));
+            }
+        } else if (pathname === '/checkpoint/lg/login-submit') {
             go('/feed/', {
                 'Set-Cookie': `li_at=${COOKIE}; Path=/; Max-Age=86400; HttpOnly`,
             });
@@ -69,10 +132,12 @@ export async function startFakeLinkedIn(port = 0) {
     const address = server.address() as AddressInfo;
     const origin = `http://127.0.0.1:${address.port}`;
     const site: LinkedInSite = {
+        origin,
         home: `${origin}/feed/`,
         hosts: ['127.0.0.1'],
         signInMs: 60_000,
         lookEveryMs: 50,
+        betweenPagesMs: 0,
     };
 
     return {
@@ -80,6 +145,8 @@ export async function startFakeLinkedIn(port = 0) {
         site,
         state,
         visits,
+        searches,
+        jobCookies,
         close: () => {
             server.closeAllConnections();
             server.close();

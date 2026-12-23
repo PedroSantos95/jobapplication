@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { Briefcase, Gauge, Plus } from '@lucide/vue';
+import { Briefcase, Gauge, Plus, Search } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import OptionSelect from '@/components/career-profile/OptionSelect.vue';
 import EmptyPage from '@/components/EmptyPage.vue';
@@ -20,6 +20,7 @@ import { t } from '@/lib/i18n';
 import { formatPlace } from '@/lib/jobs';
 import type { ListedJob } from '@/lib/jobs';
 import { index, show } from '@/routes/jobs';
+import { index as linkedInSearches } from '@/routes/linkedin-searches';
 
 const props = defineProps<{
     jobs: ListedJob[];
@@ -103,19 +104,43 @@ function summary(job: ListedJob): string {
         :empty-description="t('jobs.empty_description')"
         :icon="Briefcase"
     >
-        <Button class="mt-4" @click="adding = true">
-            <Plus />
-            {{ t('jobs.add') }}
-        </Button>
-    </EmptyPage>
-
-    <div v-else class="w-full max-w-3xl px-4 py-6">
-        <div class="flex items-start justify-between gap-4">
-            <Heading :title="t('nav.jobs')" />
+        <div class="mt-4 flex flex-wrap justify-center gap-2">
             <Button @click="adding = true">
                 <Plus />
                 {{ t('jobs.add') }}
             </Button>
+            <Button
+                v-if="$page.props.linkedInEnabled"
+                variant="outline"
+                as-child
+            >
+                <Link :href="linkedInSearches()">
+                    <Search />
+                    {{ t('linkedin_search.open') }}
+                </Link>
+            </Button>
+        </div>
+    </EmptyPage>
+
+    <div v-else class="w-full max-w-3xl px-4 py-6">
+        <div class="flex flex-wrap items-start justify-between gap-x-4">
+            <Heading :title="t('nav.jobs')" />
+            <div class="mb-6 flex flex-wrap gap-2">
+                <Button
+                    v-if="$page.props.linkedInEnabled"
+                    variant="outline"
+                    as-child
+                >
+                    <Link :href="linkedInSearches()">
+                        <Search />
+                        {{ t('linkedin_search.open') }}
+                    </Link>
+                </Button>
+                <Button @click="adding = true">
+                    <Plus />
+                    {{ t('jobs.add') }}
+                </Button>
+            </div>
         </div>
 
         <nav

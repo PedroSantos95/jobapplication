@@ -3,21 +3,28 @@ import type { BrowserWindow } from '../browser/browser.ts';
 import type { BrowserTasks } from '../browser/tasks.ts';
 import { ensureNotRefused, LinkedInBlocked, readPage } from './pages.ts';
 import type { PageState } from './pages.ts';
+import { searchJobs } from './search.ts';
 
 export type LinkedInSite = {
+    origin: string;
     home: string;
     hosts: string[];
 
     /** How long the person has to sign in. */
     signInMs: number;
     lookEveryMs: number;
+
+    /** How long to wait before each page of a search. */
+    betweenPagesMs: number;
 };
 
 export const linkedInSite: LinkedInSite = {
+    origin: 'https://www.linkedin.com',
     home: 'https://www.linkedin.com/feed/',
     hosts: ['linkedin.com'],
     signInMs: 10 * 60_000,
     lookEveryMs: 1_000,
+    betweenPagesMs: 3_000,
 };
 
 /** Tests give it a local site that imitates LinkedIn. */
@@ -46,6 +53,13 @@ export function linkedInTasks(site = linkedInSite): BrowserTasks {
 
                     return { removed: true };
                 },
+            },
+        },
+        linkedin_search: {
+            1: {
+                ...shared,
+                profile: 'visitor',
+                run: (input, work) => searchJobs(input, work, site),
             },
         },
     };

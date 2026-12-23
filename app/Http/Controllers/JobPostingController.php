@@ -77,8 +77,8 @@ class JobPostingController extends Controller
             'job' => [
                 ...$job->only([
                     'id', 'source', 'url', 'title', 'company', 'location', 'country', 'work_mode', 'contract_type',
-                    'salary_min', 'salary_max', 'salary_currency', 'salary_period', 'description', 'published_at',
-                    'expires_at', 'archived_at',
+                    'salary_min', 'salary_max', 'salary_currency', 'salary_period', 'description', 'easy_apply',
+                    'published_at', 'expires_at', 'archived_at',
                 ]),
                 'added_at' => $job->created_at,
             ],
@@ -126,8 +126,8 @@ class JobPostingController extends Controller
     {
         Gate::authorize('create', JobPosting::class);
 
-        // The external ID says which import a job belongs to. A person cannot set it.
-        $data = Arr::except($request->only(array_keys(SaveJobPosting::rules())), 'external_id');
+        // Only imports know these. A person cannot set them.
+        $data = Arr::except($request->only(array_keys(SaveJobPosting::rules())), ['external_id', 'easy_apply']);
         $link = is_string($data['url'] ?? null) ? JobLink::parse($data['url']) : null;
         $job = $jobs->handle($this->sourceOf($link), $data);
 

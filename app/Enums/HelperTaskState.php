@@ -34,6 +34,12 @@ enum HelperTaskState: string
         return in_array($state, $this->next(), true);
     }
 
+    /** Whether it can change without the person doing anything. */
+    public function isActive(): bool
+    {
+        return in_array($this, [self::Queued, self::Running], true);
+    }
+
     public function isFinished(): bool
     {
         return in_array($this, [self::Succeeded, self::Failed, self::Cancelled], true);

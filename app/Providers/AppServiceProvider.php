@@ -8,6 +8,7 @@ use App\HelperTasks\HelperTaskTypes;
 use App\HelperTasks\LinkedInConnect;
 use App\HelperTasks\LinkedInDisconnect;
 use App\HelperTasks\ReadCv;
+use App\HelperTasks\SearchLinkedInJobs;
 use App\HelperTasks\TailorApplication;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -24,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(HelperTaskTypes::class, function (): HelperTaskTypes {
             $types = new HelperTaskTypes;
-            $types->register(new AiCheck, new TailorApplication, new ReadCv, new AssessFit, new LinkedInConnect, new LinkedInDisconnect);
+            $types->register(new AiCheck, new TailorApplication, new ReadCv, new AssessFit, new LinkedInConnect, new LinkedInDisconnect, new SearchLinkedInJobs);
 
             return $types;
         });

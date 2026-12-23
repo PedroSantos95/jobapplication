@@ -1,4 +1,5 @@
 import type { HelperTask } from './helperTasks.ts';
+import { t } from './i18n.ts';
 
 export type LinkedInPauseReason =
     | 'captcha'
@@ -45,4 +46,63 @@ export function taskProblem(task: LinkedInTask | null): string | null {
     return task?.state === 'failed' || task?.state === 'waiting_for_user'
         ? task.error_code
         : null;
+}
+
+export type LinkedInSearch = {
+    id: number;
+    keywords: string;
+    location: string | null;
+    remote: boolean;
+    posted_within: 'day' | 'week' | 'month' | null;
+    ran_at: string | null;
+    has_more: boolean;
+    counts: { created: number; updated: number; skipped: number };
+
+    /** The last run. */
+    task: Pick<HelperTask, 'state' | 'error_code'> | null;
+};
+
+export const postedWithin = (['any', 'day', 'week', 'month'] as const).map(
+    (value) => ({ value, label: t(`linkedin_search.posted.${value}`) }),
+);
+
+/** What a search looks for besides its keywords. */
+export function describeSearch(
+    search: Pick<LinkedInSearch, 'location' | 'remote' | 'posted_within'>,
+): string {
+    return [
+        search.location,
+        search.remote && t('linkedin_search.remote'),
+        t(`linkedin_search.posted.${search.posted_within ?? 'any'}`),
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
+
+export function searchMessage(
+    search: LinkedInSearch,
+):
+    | 'linkedin_search.waiting'
+    | 'linkedin_search.running'
+    | 'linkedin_search.nothing_found'
+    | null {
+    switch (search.task?.state) {
+        case 'queued':
+            return 'linkedin_search.waiting';
+        case 'running':
+            return 'linkedin_search.running';
+        case 'succeeded':
+            return total(search) === 0 ? 'linkedin_search.nothing_found' : null;
+        default:
+            return null;
+    }
+}
+
+/** How many jobs the last run found, also when it was cut short. */
+export function foundText(search: LinkedInSearch): string {
+    return total(search) === 0 ? '' : t('linkedin_search.found', search.counts);
+}
+
+function total({ counts }: LinkedInSearch): number {
+    return counts.created + counts.updated + counts.skipped;
 }

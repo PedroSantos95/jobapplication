@@ -9,7 +9,14 @@ await test('every shared schema can be read and says which one it is', async () 
 
     for (const type of await readdir(folder)) {
         for (const version of await readdir(new URL(`${type}/`, folder))) {
-            for (const part of ['input', 'result'] as const) {
+            const files = await readdir(new URL(`${type}/${version}/`, folder));
+
+            for (const file of new Set([
+                'input.json',
+                'result.json',
+                ...files,
+            ])) {
+                const part = file.replace('.json', '') as 'input';
                 const schema = await readTaskSchema(
                     type,
                     Number(version.slice(1)),

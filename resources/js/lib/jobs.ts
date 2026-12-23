@@ -55,6 +55,7 @@ export type Job = JobSummary &
         url: string | null;
         contract_type: ContractType | null;
         description: string;
+        easy_apply: boolean | null;
         published_at: string | null;
         expires_at: string | null;
         archived_at: string | null;

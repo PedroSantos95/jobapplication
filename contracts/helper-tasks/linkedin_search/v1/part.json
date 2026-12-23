@@ -1,0 +1,100 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:linkedin_search:v1:part",
+    "description": "One job. Only data about the job, never the name or profile of a recruiter or employee.",
+    "type": "object",
+    "properties": {
+        "id": {
+            "description": "The number LinkedIn gives the job.",
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "easy_apply": {
+            "description": "Whether one applies on LinkedIn itself. Null when the page does not say.",
+            "type": ["boolean", "null"]
+        },
+        "job": {
+            "description": "Null when the job is gone or its page could not be read. The names are those of JobPosting in schema.org.",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                        },
+                        "hiringOrganization": {
+                            "description": "Only the name of the company.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                        },
+                        "jobLocation": {
+                            "type": "array",
+                            "items": {
+                                "anyOf": [
+                                    { "type": "string", "maxLength": 1000 },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "address": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "addressLocality": {
+                                                        "$ref": "#/$defs/text"
+                                                    },
+                                                    "addressRegion": {
+                                                        "$ref": "#/$defs/text"
+                                                    },
+                                                    "addressCountry": {
+                                                        "$ref": "#/$defs/text"
+                                                    }
+                                                },
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "required": ["address"],
+                                        "additionalProperties": false
+                                    }
+                                ]
+                            },
+                            "maxItems": 20
+                        },
+                        "jobLocationType": { "$ref": "#/$defs/text" },
+                        "employmentType": {
+                            "type": "array",
+                            "items": { "type": "string", "maxLength": 1000 },
+                            "maxItems": 10
+                        },
+                        "description": {
+                            "description": "HTML, as in the page.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200000
+                        },
+                        "datePosted": { "$ref": "#/$defs/text" },
+                        "validThrough": { "$ref": "#/$defs/text" }
+                    },
+                    "required": [
+                        "title",
+                        "hiringOrganization",
+                        "jobLocation",
+                        "jobLocationType",
+                        "employmentType",
+                        "description",
+                        "datePosted",
+                        "validThrough"
+                    ],
+                    "additionalProperties": false
+                },
+                { "type": "null" }
+            ]
+        }
+    },
+    "required": ["id", "easy_apply", "job"],
+    "additionalProperties": false,
+    "$defs": {
+        "text": { "type": ["string", "null"], "maxLength": 1000 }
+    }
+}

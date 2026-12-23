@@ -31,6 +31,18 @@ class JobPageReader
     {
         $page = $this->fetcher->fetch($link);
         $posting = $this->pick($this->postings($this->parse($page['html'], $page['charset'])), $link);
+
+        return $this->fields($posting);
+    }
+
+    /**
+     * The same for a `JobPosting` that was read elsewhere.
+     *
+     * @param  array<mixed>  $posting
+     * @return array<string, string|float|null>
+     */
+    public function fields(array $posting): array
+    {
         $description = is_string($posting['description'] ?? null) ? HtmlToText::convert($posting['description']) : '';
 
         return [

@@ -63,6 +63,7 @@ const stateAfter: Record<AiErrorCode | BrowserErrorCode, StopState> = {
     browser_closed: 'waiting_for_user',
     browser_error: 'queued',
     address_not_allowed: 'failed',
+    page_not_recognized: 'failed',
     not_allowed: 'failed',
 };
 
@@ -297,6 +298,11 @@ export class Worker {
                         signal,
                     )),
                 forget: () => browsers.forget(profile),
+                keep: (part) =>
+                    this.insist(
+                        () => this.api.keepPart(task, part, signal),
+                        signal,
+                    ),
                 beforeSubmitting: async () => {
                     const lease = await this.insist(
                         () => this.api.startSubmission(task, signal),

@@ -4,6 +4,7 @@ export type BrowserErrorCode =
     | 'browser_closed'
     | 'browser_error'
     | 'address_not_allowed'
+    | 'page_not_recognized'
     | 'not_allowed';
 
 /** Never carries anything from a page. */

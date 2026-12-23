@@ -59,19 +59,23 @@ const REFUSED = new Set([403, 429, 999]);
 /**
  * What kind of page this is. It looks at the address, at headings and at
  * which elements are there, never at what is in a field or at cookies.
+ * `headings` is empty when those are not from LinkedIn.
  */
-export async function readPage(page: Page): Promise<PageState> {
+export async function readPage(
+    page: Page,
+    headings = 'h1, h2, ',
+): Promise<PageState> {
     const path = URL.canParse(page.url()) ? new URL(page.url()).pathname : '';
 
     if (await isVisible(page, CAPTCHA)) {
         return 'captcha';
     }
 
-    const headings = await page
-        .locator('h1, h2, [role=alert], [role=alertdialog]')
+    const notices = await page
+        .locator(`${headings}[role=alert], [role=alertdialog]`)
         .allInnerTexts();
 
-    if (headings.some((text) => WARNING.some((sign) => sign.test(text)))) {
+    if (notices.some((text) => WARNING.some((sign) => sign.test(text)))) {
         return 'warning';
     }
 
@@ -92,26 +96,35 @@ export async function readPage(page: Page): Promise<PageState> {
 
 /**
  * Open a LinkedIn page for a task that works by itself. Rejects with
- * LinkedInBlocked when LinkedIn does not want it.
+ * LinkedInBlocked when LinkedIn does not want it. `isExpected` says that the
+ * headings are the content the task came for, such as the title of a job, and
+ * not a warning.
  */
 export async function openLinkedIn(
     window: BrowserWindow,
     page: Page,
     url: string,
     session: 'with_session' | 'without_session',
-): Promise<void> {
+    isExpected?: (page: Page) => Promise<boolean>,
+): Promise<number | null> {
     const status = await window.visit(page, url);
 
-    await checkLinkedIn(page, session);
+    await checkLinkedIn(page, session, isExpected);
     ensureNotRefused(status);
+
+    return status;
 }
 
 /** Call it again after each step, because a check can appear at any time. */
 export async function checkLinkedIn(
     page: Page,
     session: 'with_session' | 'without_session',
+    isExpected?: (page: Page) => Promise<boolean>,
 ): Promise<void> {
-    const state = await readPage(page);
+    const state = await readPage(
+        page,
+        (await isExpected?.(page)) ? '' : undefined,
+    );
 
     if (state === 'sign_in') {
         throw new LinkedInBlocked(

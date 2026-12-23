@@ -110,6 +110,26 @@ export class HelperApi {
         )) as Lease;
     }
 
+    /** The web app keeps it even if the task never finishes. */
+    async keepPart(
+        task: Task,
+        part: object,
+        signal?: AbortSignal,
+    ): Promise<void> {
+        const response = await this.request(
+            `tasks/${task.id}/part`,
+            { attempt: task.attempt, part },
+            signal,
+        );
+
+        // It was refused, which also ended the task.
+        if (response.status === 422) {
+            throw new NotHeldError();
+        }
+
+        await readAnswer(response);
+    }
+
     async reportLinkedIn(
         event: LinkedInEvent,
         signal?: AbortSignal,

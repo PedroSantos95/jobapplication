@@ -14,6 +14,7 @@ use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
 use App\Http\Controllers\LinkedInController;
+use App\Http\Controllers\LinkedInSearchController;
 use App\Http\Middleware\EnsureAdministrator;
 use App\Http\Middleware\EnsureLinkedInIsOn;
 use Illuminate\Support\Facades\Auth;
@@ -41,6 +42,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('{job}', 'show')->whereNumber('job')->name('show');
         Route::patch('{job}/archive', 'archive')->whereNumber('job')->name('archive');
         Route::patch('{job}/restore', 'restore')->whereNumber('job')->name('restore');
+    });
+    Route::middleware(EnsureLinkedInIsOn::class)->prefix('jobs/linkedin')->name('linkedin-searches.')->controller(LinkedInSearchController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('{search}/run', 'run')->whereNumber('search')->name('run');
+        Route::delete('{search}', 'destroy')->whereNumber('search')->name('destroy');
     });
     Route::name('applications.')->controller(ApplicationController::class)->group(function () {
         Route::get('applications', 'index')->name('index');
