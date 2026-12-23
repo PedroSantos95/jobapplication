@@ -26,13 +26,14 @@ Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept:
 | Path                    | Body                                     | Answer                                                               |
 | ----------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
 | `tasks/next`            | `capabilities`, `versions`               | `task`, or `null` when there is nothing to do                        |
-| `tasks/{id}/renew`      | `attempt`                                | `lease_seconds`, `lease_expires_at`                                  |
+| `tasks/{id}/renew`      | `attempt`                                | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
 | `tasks/{id}/submission` | `attempt`                                | The same. Ask right before submitting anything, and only then submit |
 | `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model` | `state`, `error_code`                                                |
 | `tasks/{id}/stop`       | `attempt`, `state`, `error_code`         | `state`, `error_code`                                                |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
-- A task has `id`, `type`, `version`, `capability`, `attempt`, `input`, `lease_seconds` and `lease_expires_at`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
+- A task has `id`, `type`, `version`, `capability`, `attempt`, `input`, `lease_seconds`, `lease_expires_at` and `linkedin_enabled`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
+- `linkedin_enabled` says whether anything may be done on LinkedIn right now. When it is `false` or missing, open nothing there. The web app also answers 409 to `renew`, `submission` and `result` of a LinkedIn task once it is off, except the result of one that got a yes to `submission`.
 - With a result of an AI task, `provider` and `model` say what answered, such as `claude` and the name of the model. Both may be missing or `null`.
 - `stop` gives the task up. `state` is `queued` to let it run again, `failed`, or `waiting_for_user` when the person has to do something first. `error_code` is a code such as `signed_out`, in lower case with underscores. Never send a message, which could quote personal data. The answer has the state the task really got.
 
@@ -64,17 +65,17 @@ Sending the same result again is safe: it answers 200 and counts once.
 
 ## States
 
-| From               | To                 | When                                                                                  |
-| ------------------ | ------------------ | ------------------------------------------------------------------------------------- |
-| `queued`           | `running`          | A helper takes it                                                                     |
-| `queued`           | `cancelled`        | The person cancels, its type is switched off, or it waited until its data was deleted |
-| `running`          | `succeeded`        | A valid result arrives in time                                                        |
-| `running`          | `failed`           | The result is invalid, the helper gives up, or it was the last attempt                |
-| `running`          | `queued`           | The lease ends or the helper gives it back, with attempts left and nothing submitted  |
-| `running`          | `waiting_for_user` | The helper needs the person, or it stopped when something may have been submitted     |
-| `running`          | `cancelled`        | The person cancels, or its type is switched off                                       |
-| `waiting_for_user` | `queued`           | The person retries                                                                    |
-| `waiting_for_user` | `cancelled`        | The person cancels                                                                    |
-| `failed`           | `queued`           | The person retries                                                                    |
+| From               | To                 | When                                                                                                           |
+| ------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `queued`           | `running`          | A helper takes it                                                                                              |
+| `queued`           | `cancelled`        | The person cancels, its type is switched off, or it waited until its data was deleted                          |
+| `running`          | `succeeded`        | A valid result arrives in time                                                                                 |
+| `running`          | `failed`           | The result is invalid, the helper gives up, or it was the last attempt                                         |
+| `running`          | `queued`           | The lease ends or the helper gives it back, with attempts left and nothing submitted                           |
+| `running`          | `waiting_for_user` | The helper needs the person, or it stopped or its type was switched off when something may have been submitted |
+| `running`          | `cancelled`        | The person cancels, or its type is switched off                                                                |
+| `waiting_for_user` | `queued`           | The person retries                                                                                             |
+| `waiting_for_user` | `cancelled`        | The person cancels                                                                                             |
+| `failed`           | `queued`           | The person retries                                                                                             |
 
 `succeeded` and `cancelled` are final. After a yes to `submission`, a task never returns to the queue unless the person says so.

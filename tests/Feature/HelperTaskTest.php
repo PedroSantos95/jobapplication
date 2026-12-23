@@ -99,6 +99,7 @@ class HelperTaskTest extends TestCase
             'input' => self::INPUT,
             'lease_seconds' => 120,
             'lease_expires_at' => '2027-01-15T12:02:00.000000Z',
+            'linkedin_enabled' => false,
         ]]);
         $this->assertState('running', $task);
         $this->next()->assertExactJson(['task' => null]);
@@ -218,6 +219,7 @@ class HelperTaskTest extends TestCase
         $this->renew($task)->assertOk()->assertExactJson([
             'lease_seconds' => 120,
             'lease_expires_at' => '2027-01-15T12:03:40.000000Z',
+            'linkedin_enabled' => false,
         ]);
 
         $this->travel(100)->seconds();

@@ -122,7 +122,7 @@ class HelperTaskQueue
     public function renew(HelperTask $task, Helper $helper, int $attempt): bool
     {
         return $this->holds($task, $helper, $attempt)
-            && $this->allowedOrCancelled($task)
+            && $this->allowedOrStopped($task)
             // Two renewals at once are both right, as long as one was written.
             && ($this->keep($task, ['lease_expires_at' => $this->leaseEnd()]) || $this->holds($task, $helper, $attempt));
     }
@@ -136,7 +136,7 @@ class HelperTaskQueue
     {
         return $task->capability === HelperCapability::Browser
             && $this->holds($task, $helper, $attempt)
-            && $this->allowedOrCancelled($task)
+            && $this->allowedOrStopped($task)
             && $this->keep($task, [
                 'lease_expires_at' => $this->leaseEnd(),
                 'submission_started_at' => $task->submission_started_at ?? now(),
@@ -157,6 +157,11 @@ class HelperTaskQueue
         }
 
         if (! $this->holds($task, $helper, $attempt)) {
+            return false;
+        }
+
+        // What was submitted before a switch went off is still recorded.
+        if (! $task->mayHaveSubmitted() && ! $this->allowedOrStopped($task)) {
             return false;
         }
 
@@ -211,6 +216,12 @@ class HelperTaskQueue
     public function stop(HelperTask $task, Helper $helper, int $attempt, HelperTaskState $to, string $errorCode): bool
     {
         return $this->holds($task, $helper, $attempt) && $this->giveUp($task, $to, $errorCode);
+    }
+
+    public function canRetry(HelperTask $task): bool
+    {
+        // The page also lists tasks of types that no longer exist.
+        return $task->canRetry() && ($this->types->all()[$task->type] ?? null)?->isAllowed() === true;
     }
 
     /**
@@ -339,13 +350,19 @@ class HelperTaskQueue
             && json_encode($task->result) === json_encode($result);
     }
 
-    private function allowedOrCancelled(HelperTask $task): bool
+    /**
+     * Stops a running task whose type was switched off. If it may already
+     * have submitted something, the person has to check.
+     */
+    private function allowedOrStopped(HelperTask $task): bool
     {
         if ($this->types->get($task->type)->isAllowed()) {
             return true;
         }
 
-        $this->cancel($task, 'not_allowed');
+        $task->mayHaveSubmitted()
+            ? $this->giveUp($task, HelperTaskState::WaitingForUser, 'may_have_submitted')
+            : $this->cancel($task, 'not_allowed');
 
         return false;
     }

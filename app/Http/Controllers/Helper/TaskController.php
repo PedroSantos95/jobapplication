@@ -8,6 +8,7 @@ use App\HelperTasks\HelperTaskQueue;
 use App\Http\Controllers\Controller;
 use App\Models\Helper;
 use App\Models\HelperTask;
+use App\Support\LinkedInIntegration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -19,7 +20,7 @@ use Illuminate\Validation\Rule;
  */
 class TaskController extends Controller
 {
-    public function __construct(private HelperTaskQueue $queue) {}
+    public function __construct(private HelperTaskQueue $queue, private LinkedInIntegration $linkedIn) {}
 
     public function next(Request $request): JsonResponse
     {
@@ -115,13 +116,14 @@ class TaskController extends Controller
     }
 
     /**
-     * @return array{lease_seconds: int, lease_expires_at: string|null}
+     * @return array{lease_seconds: int, lease_expires_at: string|null, linkedin_enabled: bool}
      */
     private function lease(HelperTask $task): array
     {
         return [
             'lease_seconds' => (int) config('helper.lease_seconds'),
             'lease_expires_at' => $task->lease_expires_at?->toJSON(),
+            'linkedin_enabled' => $this->linkedIn->isOn(),
         ];
     }
 

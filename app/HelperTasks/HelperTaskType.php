@@ -31,8 +31,9 @@ abstract class HelperTaskType
 
     /**
      * Whether tasks of this type may exist now. Asked when a task is created,
-     * retried, handed out, renewed and about to submit something. A type that
-     * belongs to an integration with a switch answers with that switch.
+     * retried, handed out, renewed, about to submit something and finished. A
+     * type that belongs to an integration with a switch answers with that
+     * switch. Everything about LinkedIn extends LinkedInTask.
      */
     public function isAllowed(): bool
     {

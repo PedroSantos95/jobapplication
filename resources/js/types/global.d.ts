@@ -18,6 +18,7 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
+            linkedInEnabled: boolean;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

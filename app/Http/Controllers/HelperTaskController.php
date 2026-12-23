@@ -35,7 +35,7 @@ class HelperTaskController extends Controller
                 ->map(fn (HelperTask $task) => [
                     ...$task->only(['id', 'type', 'state', 'error_code', 'attempts', 'max_attempts', 'created_at', 'finished_at']),
                     'may_have_submitted' => $task->mayHaveSubmitted(),
-                    'can_retry' => $task->canRetry(),
+                    'can_retry' => $this->queue->canRetry($task),
                     'can_cancel' => $task->canCancel(),
                 ]),
         ]);

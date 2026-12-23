@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { ChevronRight, ListTodo, Monitor, UserRound } from '@lucide/vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import {
+    ChevronRight,
+    ListTodo,
+    Monitor,
+    ShieldCheck,
+    UserRound,
+} from '@lucide/vue';
+import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { t } from '@/lib/i18n';
+import { edit as admin } from '@/routes/admin/settings';
 import { index as helperTasks } from '@/routes/helper-tasks';
 import { index as helpers } from '@/routes/helpers';
 import { edit } from '@/routes/profile';
@@ -14,7 +22,9 @@ defineOptions({
     },
 });
 
-const entries = [
+const page = usePage();
+
+const entries = computed(() => [
     {
         title: t('helpers.title'),
         description: t('settings.helpers_description'),
@@ -33,7 +43,17 @@ const entries = [
         href: edit(),
         icon: UserRound,
     },
-];
+    ...(page.props.auth.user.is_admin
+        ? [
+              {
+                  title: t('admin.title'),
+                  description: t('settings.admin_description'),
+                  href: admin(),
+                  icon: ShieldCheck,
+              },
+          ]
+        : []),
+]);
 </script>
 
 <template>

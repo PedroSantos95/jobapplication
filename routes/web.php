@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
@@ -7,6 +8,7 @@ use App\Http\Controllers\CareerProfileController;
 use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
+use App\Http\Middleware\EnsureAdministrator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -58,6 +60,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('{task}/retry', 'retry')->name('retry');
         Route::post('{task}/cancel', 'cancel')->name('cancel');
     });
+});
+
+// Without `auth`, so a guest also gets 404 and not the login.
+Route::middleware(EnsureAdministrator::class)->prefix('admin/settings')->name('admin.settings.')->controller(AdminSettingsController::class)->group(function () {
+    Route::get('/', 'edit')->name('edit');
+    Route::put('linkedin', 'updateLinkedIn')->name('linkedin');
 });
 
 require __DIR__.'/settings.php';
