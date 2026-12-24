@@ -228,6 +228,47 @@ class AiChoiceTest extends ApplicationTestCase
         $this->report(self::BOTH)->assertJsonPath('task.id', $first->id)->assertJsonPath('task.attempt', 2);
     }
 
+    public function test_the_new_ai_is_not_blamed_for_the_limit_of_the_old_one(): void
+    {
+        $task = $this->add();
+        $codex = $this->add(AiProvider::Codex);
+        $this->report(self::BOTH);
+        $this->stopAtLimit($task, 1, ['resumes_in' => 7200])->assertOk();
+        $change = fn (string $ai) => $this->post(route('helper-tasks.ai', $task), ['ai' => $ai])->assertSessionHasNoErrors();
+        $shows = fn (?string $code, string $ai, ?string $resumes) => $this->get(route('helper-tasks.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('tasks.1.id', $task->id)
+            ->where('tasks.1.state', 'queued')
+            ->where('tasks.1.error_code', $code)
+            ->where('tasks.1.ai_provider', $ai)
+            ->where('tasks.1.resumes_at', $resumes));
+
+        // The same AI did reach its limit.
+        $change('claude');
+        $shows('ai_limit', 'claude', '2027-01-15T14:00:00.000000Z');
+
+        $change('codex');
+        $shows(null, 'codex', null);
+
+        // Once the new one reaches its own limit, that is explained.
+        $this->report(self::BOTH)->assertJsonPath('task.id', $task->id);
+        $this->stopAtLimit($task, 2, ['resumes_in' => 3600])->assertOk();
+        $shows('ai_limit', 'codex', '2027-01-15T13:00:00.000000Z');
+        $change('claude');
+        $shows(null, 'claude', '2027-01-15T14:00:00.000000Z');
+        $this->assertSame(AiProvider::Codex, $this->fresh($codex)->ai_provider);
+    }
+
+    public function test_what_happened_to_the_computer_stays_true_with_another_ai(): void
+    {
+        $task = $this->add();
+        $this->report(self::BOTH)->assertJsonPath('task.id', $task->id);
+        app(HelperTaskQueue::class)->releaseHeldBy(Helper::query()->sole());
+
+        $this->post(route('helper-tasks.ai', $task), ['ai' => 'codex']);
+
+        $this->assertSame(['helper_removed', AiProvider::Codex], [$this->fresh($task)->error_code, $this->fresh($task)->ai_provider]);
+    }
+
     public function test_an_unknown_limit_is_tried_again_later_and_uses_up_no_task(): void
     {
         $task = $this->add();

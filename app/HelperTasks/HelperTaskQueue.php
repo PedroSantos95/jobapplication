@@ -370,9 +370,14 @@ class HelperTaskQueue
             return false;
         }
 
-        return $task->state === HelperTaskState::Queued
-            ? $this->keep($task, ['ai_provider' => $ai])
-            : $this->retry($task, $ai);
+        if ($task->state !== HelperTaskState::Queued) {
+            return $this->retry($task, $ai);
+        }
+
+        // These codes are about the AI that stopped, so they are not true of another.
+        $blamesOld = $task->ai_provider !== $ai && str_starts_with((string) $task->error_code, 'ai_');
+
+        return $this->keep($task, ['ai_provider' => $ai, ...($blamesOld ? ['error_code' => null] : [])]);
     }
 
     public function cancel(HelperTask $task, ?string $errorCode = null): bool
