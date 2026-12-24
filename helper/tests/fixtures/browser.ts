@@ -85,15 +85,26 @@ export async function setUpBrowser(context: TestContext) {
     const log: string[] = [];
     const stops: (() => Promise<void>)[] = [];
 
+    // Nothing that may have been submitted goes back.
+    const isBackInQueue = ({ body }: { body: Record<string, unknown> }) =>
+        body['state'] === 'queued' && app.of('submission').length === 0;
+
     const start = (
         queued: Task[],
         extra: Record<string, Record<number, BrowserTask>> = {},
         site: Partial<LinkedInSite> = {},
     ) => {
-        app.answers['next'] = () => ({
-            status: 200,
-            body: { task: queued.shift() ?? null },
-        });
+        // Like the web app, it hands out again what went back to the queue,
+        // such as when the browser did not open in time.
+        let given: Task | null = null;
+        let seen = app.of('stop').length;
+        app.answers['next'] = () => {
+            const back = app.of('stop').slice(seen).some(isBackInQueue);
+            seen = app.of('stop').length;
+            given = back ? given : (queued.shift() ?? null);
+
+            return { status: 200, body: { task: given } };
+        };
         const stop = new AbortController();
         const running = new Worker(
             new HelperApi({ server: app.address, token: TOKEN }, '0.1.0'),
@@ -121,6 +132,13 @@ export async function setUpBrowser(context: TestContext) {
     };
 
     context.after(async () => {
+        // Why it failed is often only here: tasks that stopped, and the code.
+        if ('passed' in context && !context.passed) {
+            context.diagnostic(
+                JSON.stringify(app.of('stop').map(({ body }) => body)),
+            );
+        }
+
         for (const stop of stops) {
             await stop();
         }
@@ -137,6 +155,8 @@ export async function setUpBrowser(context: TestContext) {
         log,
         reports,
         start,
+        /** The stops that ended a task. */
+        ends: () => app.of('stop').filter((stop) => !isBackInQueue(stop)),
         pictures: () => {
             const pictures = join(folder, 'screenshots');
 

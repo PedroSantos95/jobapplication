@@ -443,19 +443,32 @@ await test('the wait grows while there is nothing to do', async (context) => {
         return { status: 200, body: { task: null } };
     };
     const claude = fakeAi(context, 'claude', 'good');
-    const running = new Worker(
+    const worker = new Worker(
         new HelperApi({ server: app.address, token: TOKEN }, '0.1.0'),
         [{ provider: claude.ai(), status: 'ready' }],
         stop.signal,
         () => undefined,
         { ...timing, pollMinMs: 100, pollMaxMs: 400 },
-    ).run();
+    );
+    // What it asks for, because a busy computer makes any wait longer.
+    const waits: number[] = [];
+    const pause = worker['pause'].bind(worker);
+    worker['pause'] = (ms, signal) => {
+        waits.push(ms);
+
+        return pause(ms, signal);
+    };
+    const running = worker.run();
     await until(() => at.length === 6, 'six requests');
     stop.abort();
     await running;
 
-    // 100, 150, 225, 337, 400
-    assert.ok(at[5]! - at[4]! > (at[1]! - at[0]!) * 2);
+    assert.deepEqual(waits.slice(0, 5), [100, 150, 225, 337.5, 400]);
+
+    // And it does wait. Timers may be a little early, never much.
+    for (const [index, wait] of waits.slice(0, 5).entries()) {
+        assert.ok(at[index + 1]! - at[index]! > wait - 20);
+    }
 });
 
 await test('losing the connection is said once and the helper goes on', async (context) => {

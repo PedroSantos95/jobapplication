@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright-core';
+import type { BrowserWindow } from '../browser/browser.ts';
 import { BrowserError } from '../browser/errors.ts';
 import type { BrowserWork } from '../browser/tasks.ts';
 import {
@@ -13,7 +14,14 @@ import type { Known, Source } from '../forms/answers.ts';
 import { attachFile, fillField, readFields } from '../forms/fields.ts';
 import type { Field, FileField, Kind } from '../forms/fields.ts';
 import { isPageOf, isPublicJobPage } from './jobs.ts';
-import { checkLinkedIn, LinkedInBlocked, openLinkedIn } from './pages.ts';
+import {
+    checkLinkedIn,
+    LinkedInBlocked,
+    openLinkedIn,
+    unlessBlocked,
+    watch,
+} from './pages.ts';
+import type { View } from './pages.ts';
 import type { LinkedInSite } from './tasks.ts';
 
 /** `linkedin_apply/v1/input.json` */
@@ -86,17 +94,44 @@ class UnsupportedForm extends Error {}
 /**
  * Fill in the application form of a job, from the start. Whatever is not
  * certain stops it with questions, before anything is submitted. After the
- * final click it only says `sent` when LinkedIn does: otherwise it throws, and
- * the web app asks the person to check.
+ * final click it only says `sent` when LinkedIn does: otherwise it throws,
+ * LinkedIn work pauses and the web app asks the person to check.
  */
 export async function applyToJob(
     input: Record<string, unknown>,
     work: BrowserWork,
     site: LinkedInSite,
 ): Promise<Result> {
-    const application = input as unknown as Input;
     const window = await work.open();
-    const page = await window.page();
+    const view: View = {
+        page: await window.page(),
+        session: 'with_session',
+        isExpected: showsJob,
+        site,
+        signal: work.signal,
+    };
+
+    try {
+        return await unlessBlocked(view, () =>
+            apply(input as unknown as Input, window, view, work, site),
+        );
+    } catch (error) {
+        if (error instanceof UnsupportedForm) {
+            return ended('unsupported_form');
+        }
+
+        throw error;
+    }
+}
+
+async function apply(
+    application: Input,
+    window: BrowserWindow,
+    view: View,
+    work: BrowserWork,
+    site: LinkedInSite,
+): Promise<Result> {
+    const { page } = view;
     const status = await openLinkedIn(
         window,
         page,
@@ -114,6 +149,8 @@ export async function applyToJob(
     }
 
     if (!isPageOf(application.job_id, page)) {
+        await watch(view);
+
         return ended('job_closed');
     }
 
@@ -126,21 +163,17 @@ export async function applyToJob(
     await button.click();
     const form = page.locator(FORM).filter({ visible: true }).last();
 
-    try {
-        await appears(form, site.pageMs);
-        await checkLinkedIn(page, 'with_session', showsJob);
-
-        return await new Form(page, form, application, work, site).complete();
-    } catch (error) {
-        if (error instanceof UnsupportedForm) {
-            return ended('unsupported_form');
-        }
-
-        throw error;
+    if (!(await watch(view, () => form.isVisible(), site.pageMs))) {
+        throw new UnsupportedForm();
     }
+
+    await checkLinkedIn(page, 'with_session', showsJob);
+
+    return new Form(view, form, application, work, site).complete();
 }
 
 class Form {
+    private readonly view: View;
     private readonly page: Page;
     private readonly form: Locator;
     private readonly input: Input;
@@ -150,13 +183,14 @@ class Form {
     private readonly attached = new Set<FileName>();
 
     constructor(
-        page: Page,
+        view: View,
         form: Locator,
         input: Input,
         work: BrowserWork,
         site: LinkedInSite,
     ) {
-        this.page = page;
+        this.view = view;
+        this.page = view.page;
         this.form = form;
         this.input = input;
         this.work = work;
@@ -368,40 +402,42 @@ class Form {
         await submit.click({ trial: true });
         await this.work.beforeSubmitting();
         this.work.signal.throwIfAborted();
-        await submit.click({ noWaitAfter: true });
 
-        if (await this.isConfirmed()) {
+        try {
+            await submit.click({ noWaitAfter: true });
+        } catch (error) {
+            // It may have clicked all the same. The page says more.
+            if (this.page.isClosed()) {
+                throw error;
+            }
+        }
+
+        if (
+            await watch(
+                this.view,
+                () => this.isConfirmed(),
+                this.site.confirmMs,
+            )
+        ) {
             return ended('sent');
         }
 
-        // The web app knows that it may have been sent.
-        throw new BrowserError('page_not_recognized');
+        // The web app knows that it may have been sent. Nothing says why it is
+        // not known, so nothing else is done on LinkedIn until the person looks.
+        throw new LinkedInBlocked('unconfirmed');
     }
 
     private async isConfirmed(): Promise<boolean> {
-        const end = Date.now() + this.site.confirmMs;
+        const said = await this.page
+            .locator('[role=dialog], [role=alert], [role=status]')
+            .filter({ visible: true })
+            .locator('h1, h2, h3, p, span')
+            .allInnerTexts();
 
-        while (Date.now() < end) {
-            const said = await this.page
-                .locator('[role=dialog], [role=alert], [role=status]')
-                .filter({ visible: true })
-                .locator('h1, h2, h3, p, span')
-                .allInnerTexts();
-
-            if (
-                said.some((text) => SENT.test(text)) &&
-                (await this.button(SUBMIT).count()) === 0
-            ) {
-                return true;
-            }
-
-            await checkLinkedIn(this.page, 'with_session', showsJob);
-            await sleep(this.site.lookEveryMs, undefined, {
-                signal: this.work.signal,
-            });
-        }
-
-        return false;
+        return (
+            said.some((text) => SENT.test(text)) &&
+            (await this.button(SUBMIT).count()) === 0
+        );
     }
 
     /** By its name for screen readers, or by its text. */

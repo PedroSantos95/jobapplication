@@ -6,7 +6,8 @@ export type LinkedInPauseReason =
     | 'security_check'
     | 'warning'
     | 'signed_out'
-    | 'sign_in_page';
+    | 'sign_in_page'
+    | 'unconfirmed';
 
 export type LinkedInLimit = {
     use: 'search' | 'application';

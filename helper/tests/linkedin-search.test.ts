@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import { setUpBrowser, signingIn, task } from './fixtures/browser.ts';
-import { COOKIE } from './fixtures/fake-linkedin.ts';
+import { COOKIE, slowly } from './fixtures/fake-linkedin.ts';
 import { until } from './fixtures/helpers.ts';
 import { recruiter, titleOf } from './fixtures/linkedin-pages.ts';
 
@@ -33,11 +33,34 @@ async function setUp(context: TestContext) {
             linkedIn.visits.filter((path) => path.startsWith('/jobs/view/')),
         ended: () =>
             until(
-                () => app.of('result').length + app.of('stop').length > 0,
+                () => app.of('result').length + browser.ends().length > 0,
                 'the end',
             ),
-        stopped: () => app.of('stop')[0]?.body,
+        stopped: () => browser.ends()[0]?.body,
     };
+}
+
+// A busy computer does both: the browser does not open within its limit, or
+// the one before still holds its files.
+for (const step of ['open', 'forget'] as const) {
+    await test(`a run whose browser fails to ${step} goes back to the queue and then works`, async (context) => {
+        const { app, browsers, ended, linkedIn, start } = await setUp(context);
+        linkedIn.state.results = [['101']];
+        const original = browsers[step];
+        browsers[step] = (() => {
+            browsers[step] = original as never;
+
+            return Promise.reject(new Error('busy'));
+        }) as never;
+        start([search()]);
+        await ended();
+
+        assert.deepEqual(
+            app.of('stop').map(({ body }) => body),
+            [{ attempt: 1, state: 'queued', error_code: 'browser_error' }],
+        );
+        assert.deepEqual(app.of('result')[0]!.body['result'], { more: false });
+    });
 }
 
 await test('each job is sent with only what describes it', async (context) => {
@@ -227,6 +250,31 @@ await test('a CAPTCHA halfway pauses LinkedIn and keeps what was found', async (
         ['101'],
     );
     assert.equal(opened().length, 2);
+});
+
+await test('a CAPTCHA that appears late is not taken for a changed page', async (context) => {
+    const { app, ended, linkedIn, opened, parts, start, stopped } =
+        await setUp(context);
+    linkedIn.state.results = 'late';
+    const stop = start([search()], {}, slowly);
+    await ended();
+    await stop();
+
+    assert.equal(stopped()!['error_code'], 'linkedin_captcha');
+
+    // In the page of a job it also stops the rest.
+    linkedIn.state.results = [['101', '102']];
+    linkedIn.state.jobs = { 101: 'late' };
+    start([search()], {}, slowly);
+    await until(() => app.of('stop').length === 2, 'the second stop');
+
+    assert.equal(app.of('stop')[1]!.body['error_code'], 'linkedin_captcha');
+    assert.deepEqual(
+        app.of('report').map(({ body }) => body['event']),
+        ['captcha', 'captcha'],
+    );
+    assert.equal(opened().length, 1);
+    assert.deepEqual(parts(), []);
 });
 
 for (const status of [409, 422]) {

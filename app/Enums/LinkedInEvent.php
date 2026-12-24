@@ -18,6 +18,9 @@ enum LinkedInEvent: string
     /** A sign-in page where no session is used. */
     case SignInPage = 'sign_in_page';
 
+    /** It did not say whether an application was sent. */
+    case Unconfirmed = 'unconfirmed';
+
     /** The person removed the session with the command of the helper. */
     case SessionRemoved = 'session_removed';
 

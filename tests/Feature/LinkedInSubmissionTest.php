@@ -325,8 +325,16 @@ class LinkedInSubmissionTest extends ApplicationTestCase
     {
         $task = $this->permitted();
         $this->settle(false)->assertSessionHasErrors();
-        $this->callApi("tasks/{$task}/stop", ['attempt' => 1, 'state' => 'failed', 'error_code' => 'page_not_recognized'])
+        $this->callApi('linkedin/report', ['event' => 'unconfirmed'])->assertExactJson(['paused' => true]);
+        $this->callApi("tasks/{$task}/stop", ['attempt' => 1, 'state' => 'waiting_for_user', 'error_code' => 'linkedin_unconfirmed'])
             ->assertOk()->assertJsonPath('state', 'waiting_for_user');
+
+        // Resuming the work on LinkedIn does not repeat it.
+        $this->post(route('linkedin.resume'));
+        $this->travel(2)->minutes();
+        $this->start();
+        $this->visit()->assertExactJson(['task' => null]);
+        $this->assertSame(ApplicationState::Sending, $this->application->refresh()->state);
 
         $this->settle(false)->assertSessionHasNoErrors();
         $this->assertSame(ApplicationState::Approved, $this->application->refresh()->state);

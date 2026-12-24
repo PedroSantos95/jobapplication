@@ -118,12 +118,17 @@ await test('with the switch off it opens nothing on LinkedIn but still opens oth
 
 await test('switching it off closes the window of a running task', async (context) => {
     const { app, linkedIn, start } = await setUpBrowser(context);
+    // Off only once the window is there, however long that takes.
+    const isOpen = () => linkedIn.visits.includes('/login');
     app.answers['renew'] = () => ({
         status: 200,
-        body: { lease_seconds: 60, linkedin_enabled: false },
+        body: {
+            lease_seconds: isOpen() ? 60 : 9,
+            linkedin_enabled: !isOpen(),
+        },
     });
     start([task('linkedin_connect', { lease_seconds: 9 })]);
-    await until(() => linkedIn.visits.includes('/login'), 'the window');
+    await until(isOpen, 'the window');
     await until(() => app.of('stop').length === 1, 'the stop');
 
     assert.equal(app.of('stop')[0]!.body['error_code'], 'not_allowed');

@@ -1,13 +1,21 @@
+/// <reference lib="dom" />
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'playwright-core';
+import { ForbiddenError, NotHeldError, UnlinkedError } from '../api.ts';
 import type { BrowserWindow } from '../browser/browser.ts';
+import { BrowserError } from '../browser/errors.ts';
+import type { LinkedInSite } from './tasks.ts';
 
-/** What LinkedIn can do that stops all the work there. */
+/** What stops all the work on LinkedIn. */
 export type BlockingEvent =
     | 'captcha'
     | 'security_check'
     | 'warning'
     | 'signed_out'
-    | 'sign_in_page';
+    | 'sign_in_page'
+
+    /** It did not say whether an application was sent, for whatever reason. */
+    | 'unconfirmed';
 
 /** Also the events of `linkedin/report` in the contract. */
 export type LinkedInEvent = BlockingEvent | 'session_removed';
@@ -135,6 +143,117 @@ export async function checkLinkedIn(
     if (state !== 'signed_in' && state !== 'other') {
         throw new LinkedInBlocked(state);
     }
+}
+
+/** What a task needs to keep an eye on its page. */
+export type View = {
+    page: Page;
+    session: 'with_session' | 'without_session';
+    isExpected: (page: Page) => Promise<boolean>;
+    site: Pick<LinkedInSite, 'lookEveryMs' | 'settleMs' | 'settleMaxMs'>;
+    signal: AbortSignal;
+};
+
+/**
+ * Look at the page until `seen` finds what it wants, for at least `atLeastMs`.
+ * False when it did not come and the page stopped changing. A page that is
+ * still loading or drawing gets up to `settleMaxMs` more, because a challenge
+ * may be on its way. That rejects with LinkedInBlocked as soon as it is there.
+ */
+export async function watch(
+    view: View,
+    seen: () => Promise<boolean> = () => Promise.resolve(false),
+    atLeastMs = 0,
+): Promise<boolean> {
+    const { page, session, isExpected, site, signal } = view;
+    const start = Date.now();
+    const end = start + atLeastMs + site.settleMaxMs;
+    let last: string | null = null;
+    let since = start;
+
+    /** What the page is like now, null while it cannot be told. */
+    const look = async (): Promise<string | true | null> => {
+        try {
+            if (await seen()) {
+                return true;
+            }
+
+            await checkLinkedIn(page, session, isExpected);
+
+            return await page.evaluate(() =>
+                document.readyState === 'complete'
+                    ? `${location.href} ${document.querySelectorAll('*').length}`
+                    : null,
+            );
+        } catch (error) {
+            if (error instanceof LinkedInBlocked || page.isClosed()) {
+                throw error;
+            }
+
+            // Another page is taking its place.
+            return null;
+        }
+    };
+
+    while (Date.now() < end) {
+        // A page that does not answer must not hold the task.
+        const now = await Promise.race([
+            look(),
+            sleep(end - Date.now(), null, { signal, ref: false }),
+        ]);
+
+        if (now === true) {
+            return true;
+        }
+
+        if (now === null || now !== last) {
+            last = now;
+            since = Date.now();
+        } else if (
+            Date.now() - since >= site.settleMs &&
+            Date.now() - start >= atLeastMs
+        ) {
+            return false;
+        }
+
+        await sleep(site.lookEveryMs, undefined, { signal });
+    }
+
+    return false;
+}
+
+/**
+ * Run a part of a task on the page. When it fails because the page is not as
+ * expected, a challenge that is still appearing is the reason that counts.
+ */
+export async function unlessBlocked<T>(
+    view: View,
+    run: () => Promise<T>,
+): Promise<T> {
+    try {
+        return await run();
+    } catch (error) {
+        if (
+            !view.signal.aborted &&
+            !view.page.isClosed() &&
+            !isDecided(error)
+        ) {
+            await watch(view);
+        }
+
+        throw error;
+    }
+}
+
+/** Whatever the page shows, the work is over. */
+function isDecided(error: unknown): boolean {
+    return (
+        error instanceof LinkedInBlocked ||
+        error instanceof NotHeldError ||
+        error instanceof UnlinkedError ||
+        error instanceof ForbiddenError ||
+        (error instanceof BrowserError && error.code === 'not_allowed')
+    );
 }
 
 export function ensureNotRefused(status: number | null): void {

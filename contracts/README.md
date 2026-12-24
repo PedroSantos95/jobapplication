@@ -112,6 +112,7 @@ The web app hands out one LinkedIn task at a time to each person, with a pause a
 | `security_check`  | The same                                                           |
 | `warning`         | The same. Also when LinkedIn refuses to answer                     |
 | `sign_in_page`    | The same. A page that needs no session asked for one               |
+| `unconfirmed`     | The same. It did not say whether an application was sent           |
 | `signed_out`      | The same, and this computer no longer has a session                |
 | `session_removed` | This computer no longer has a session. The person removed it there |
 

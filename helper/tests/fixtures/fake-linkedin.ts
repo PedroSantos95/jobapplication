@@ -18,6 +18,18 @@ export const COOKIE = 'cookie-sintetico';
 const page = (title: string, body: string) =>
     `<!doctype html><html lang="pt"><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;max-width:40rem;margin:4rem auto"><p>Página de teste que imita o LinkedIn.</p><h1>${title}</h1>${body}</body></html>`;
 
+/** When a late challenge appears: after the short waits of its tests. */
+const LATE_MS = 1_200;
+
+/**
+ * For late challenges: a page may keep changing for much longer than they
+ * take, so the result does not depend on the speed of the computer.
+ */
+export const slowly = { settleMs: 30_000, settleMaxMs: 60_000 };
+
+const challenge =
+    '<iframe src="/captcha-frame" width="300" height="200"></iframe>';
+
 const pages: Record<string, string> = {
     '/login': page(
         'Iniciar sessão',
@@ -30,9 +42,17 @@ const pages: Record<string, string> = {
     '/jobs/': page('Ofertas', '<h2>Automation engineer</h2>'),
     '/authwall': page('Junte-se ao LinkedIn', ''),
     '/checkpoint/challenge/1': page('Verificação de segurança', ''),
-    '/captcha': page(
-        'Só mais um passo',
-        '<iframe src="/captcha-frame" width="300" height="200"></iframe>',
+    '/captcha': page('Só mais um passo', challenge),
+    // Complete at first, and then a script draws the challenge.
+    '/captcha/late': page(
+        'Um momento',
+        `<script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '${challenge}'), ${LATE_MS})</script>`,
+    ),
+    '/captcha/never': page('Um momento', ''),
+    // Goes from page to page for a while, and only then to the challenge.
+    '/captcha/moving': page(
+        'Um momento',
+        `<script>const first = Number(location.hash.slice(1)) || Date.now(); if (Date.now() - first > ${LATE_MS}) location.replace('/captcha'); else location.replace('/captcha/moving?' + Math.random() + '#' + first)</script>`,
     ),
     '/restricted': page('Your account has been restricted', ''),
     '/aviso': page('Detetámos atividade invulgar na sua conta', ''),
@@ -47,7 +67,7 @@ export async function startFakeLinkedIn(port = 0) {
     const state = {
         show: null as string | null,
         status: 200,
-        results: [] as string[][] | 'changed',
+        results: [] as string[][] | 'changed' | 'late',
         jobs: {} as Record<string, JobPage>,
 
         /** What a person with a session sees in the page of a job. */
@@ -119,6 +139,10 @@ export async function startFakeLinkedIn(port = 0) {
             searches.push(search);
             let start = Number(search['start'] ?? 0);
 
+            if (state.results === 'late') {
+                return go('/captcha/late');
+            }
+
             if (state.results === 'changed') {
                 return show(changedPage);
             }
@@ -139,6 +163,8 @@ export async function startFakeLinkedIn(port = 0) {
                     return go('/jobs/search?keywords=outras');
                 case 'captcha':
                     return go('/captcha');
+                case 'late':
+                    return go('/captcha/late');
                 case 'changed':
                     return show(changedPage);
                 default:
@@ -148,6 +174,14 @@ export async function startFakeLinkedIn(port = 0) {
             go('/feed/', {
                 'Set-Cookie': `li_at=${COOKIE}; Path=/; Max-Age=86400; HttpOnly`,
             });
+        } else if (pathname === '/captcha/loading') {
+            // The page begins, and the challenge is still on the way.
+            const [start, end] = pages['/captcha']!.split(challenge);
+            response.writeHead(200, {
+                'Content-Type': 'text/html; charset=utf-8',
+            });
+            response.write(start);
+            setTimeout(() => response.end(challenge + end), LATE_MS);
         } else if (pathname === '/away') {
             go(`http://localhost:${address.port}/jobs/`);
         } else if (pathname === '/feed/' && state.show !== null) {
@@ -177,7 +211,10 @@ export async function startFakeLinkedIn(port = 0) {
         lookEveryMs: 50,
         betweenPagesMs: 0,
         pageMs: 5_000,
-        confirmMs: 2_000,
+        // Only what never comes takes this long.
+        confirmMs: 30_000,
+        settleMs: 200,
+        settleMaxMs: 5_000,
     };
 
     return {

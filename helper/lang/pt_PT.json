@@ -72,6 +72,7 @@
     "error.linkedin_warning": "o LinkedIn mostrou um aviso ou recusou o acesso. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
     "error.linkedin_signed_out": "a sessão do LinkedIn terminou. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
     "error.linkedin_sign_in_page": "o LinkedIn pediu para iniciar sessão. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
+    "error.linkedin_unconfirmed": "o LinkedIn não disse se a candidatura foi enviada. Veja no LinkedIn. Todo o trabalho no LinkedIn fica em pausa até o retomar na aplicação.",
     "error.helper_stopped": "o ajudante foi parado. A tarefa volta à fila.",
     "window.state_connected": "Ligado",
     "window.state_working": "A trabalhar",

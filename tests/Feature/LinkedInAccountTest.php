@@ -241,6 +241,7 @@ class LinkedInAccountTest extends TestCase
             'security check' => ['security_check', true],
             'warning' => ['warning', true],
             'sign-in page' => ['sign_in_page', true],
+            'an application nobody knows about' => ['unconfirmed', true],
             'end of the session' => ['signed_out', false],
         ];
     }

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import { setUpBrowser, signingIn, task } from './fixtures/browser.ts';
+import type { LinkedInSite } from '../src/linkedin/tasks.ts';
+import { slowly } from './fixtures/fake-linkedin.ts';
 import { until } from './fixtures/helpers.ts';
 import {
     contacts,
@@ -79,7 +81,11 @@ const manySteps: ApplyForm = {
 };
 
 /** The person is signed in, and then the helper gets the tasks. */
-async function setUp(context: TestContext, page: ApplyPage) {
+async function setUp(
+    context: TestContext,
+    page: ApplyPage,
+    site: Partial<LinkedInSite> = {},
+) {
     const browser = await setUpBrowser(context);
     const { app, browsers, linkedIn } = browser;
     linkedIn.state.forms = { 101: page };
@@ -89,11 +95,11 @@ async function setUp(context: TestContext, page: ApplyPage) {
         ...browser,
         run: async (...tasks: ReturnType<typeof apply>[]) => {
             const signedIn = signingIn(browsers);
-            browser.start([task('linkedin_connect'), ...tasks]);
+            browser.start([task('linkedin_connect'), ...tasks], {}, site);
             await signedIn;
             await until(
                 () =>
-                    app.of('result').length + app.of('stop').length >
+                    app.of('result').length + browser.ends().length >
                     tasks.length,
                 'the end',
             );
@@ -111,7 +117,7 @@ async function setUp(context: TestContext, page: ApplyPage) {
             app.of('result')[1]?.body['result'] as
                 | { outcome: string; questions: Record<string, unknown>[] }
                 | undefined,
-        stopped: () => app.of('stop')[0]?.body,
+        stopped: () => browser.ends()[0]?.body,
     };
 }
 
@@ -364,21 +370,52 @@ await test('nothing is submitted when the web app says no at the last moment', a
     assert.equal(app.of('result').length, 1);
 });
 
-for (const [after, code] of [
-    ['lost', 'page_not_recognized'],
-    ['captcha', 'linkedin_captcha'],
+// All of them pause LinkedIn, also when nothing says what happened.
+for (const [after, event, site] of [
+    ['lost', 'unconfirmed', { confirmMs: 300 }],
+    ['blank', 'unconfirmed', { confirmMs: 300 }],
+    ['captcha', 'captcha', {}],
+    ['late', 'captcha', { ...slowly, confirmMs: 300 }],
+    ['loading', 'captcha', { ...slowly, confirmMs: 300 }],
+    ['moving', 'captcha', { ...slowly, lookEveryMs: 1 }],
 ] as const) {
     await test(`"${after}" after the final click is not known, and not repeated`, async (context) => {
-        const { app, linkedIn, result, run, stopped } = await setUp(context, {
-            ...oneStep,
-            after,
-        });
+        const { app, linkedIn, result, run, stopped } = await setUp(
+            context,
+            { ...oneStep, after },
+            site,
+        );
         await run(apply());
 
         assert.equal(result(), undefined);
-        assert.equal(stopped()?.['error_code'], code);
+        assert.deepEqual(stopped(), {
+            attempt: 1,
+            state: 'waiting_for_user',
+            error_code: `linkedin_${event}`,
+        });
+        assert.deepEqual(
+            app.of('report').map(({ body }) => body),
+            [{ event }],
+        );
         assert.equal(linkedIn.sent.length, 1);
         assert.equal(app.of('submission').length, 1);
+    });
+}
+
+for (const challenge of ['form', 'step'] as const) {
+    await test(`a late CAPTCHA instead of the ${challenge} is not taken for a form it does not know`, async (context) => {
+        const { app, linkedIn, result, run, stopped } = await setUp(
+            context,
+            { ...manySteps, challenge },
+            { ...slowly, pageMs: 300 },
+        );
+        await run(apply());
+
+        assert.equal(result(), undefined);
+        assert.equal(stopped()?.['error_code'], 'linkedin_captcha');
+        assert.deepEqual(app.of('report')[0]!.body, { event: 'captcha' });
+        assert.equal(app.of('submission').length, 0);
+        assert.equal(linkedIn.sent.length, 0);
     });
 }
 

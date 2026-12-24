@@ -9,7 +9,8 @@ import {
     showsJobs,
 } from './jobs.ts';
 import type { Listed } from './jobs.ts';
-import { openLinkedIn } from './pages.ts';
+import { openLinkedIn, unlessBlocked, watch } from './pages.ts';
+import type { View } from './pages.ts';
 import type { LinkedInSite } from './tasks.ts';
 
 /** `linkedin_search/v1/input.json` */
@@ -42,6 +43,13 @@ export async function searchJobs(
     await work.forget();
     const window = await work.open();
     const page = await window.page();
+    const view: View = {
+        page,
+        session: 'without_session',
+        isExpected: showsJobs,
+        site,
+        signal: work.signal,
+    };
     const seen = new Set<string>();
     let listed = 0;
     let read = 0;
@@ -71,39 +79,54 @@ export async function searchJobs(
         return status;
     };
 
-    for (let number = 1; number <= search.max_pages; number++) {
-        await visit(resultsAddress(site.origin, search, listed));
-        const results = await readResults(page);
+    return unlessBlocked(view, readPages);
 
-        if (results === null && number === 1) {
-            throw new BrowserError('page_not_recognized');
-        }
+    async function readPages(): Promise<{ more: boolean }> {
+        for (let number = 1; number <= search.max_pages; number++) {
+            await visit(resultsAddress(site.origin, search, listed));
+            const results = await readResults(page);
 
-        const jobs = (results ?? []).filter(({ id }) => !seen.has(id));
+            if (results === null) {
+                if (number === 1) {
+                    throw new BrowserError('page_not_recognized');
+                }
 
-        if (jobs.length === 0) {
-            return ended(false);
-        }
-
-        listed += results!.length;
-
-        for (const job of jobs) {
-            if (seen.size === search.max_jobs) {
-                return ended(true);
+                // The end of the list, unless something else is on its way.
+                await watch(view);
             }
 
-            seen.add(job.id);
-            const status = await visit(`${site.origin}/jobs/view/${job.id}`);
-            await keepJob(job, status !== 404 && status !== 410);
-        }
-    }
+            const jobs = (results ?? []).filter(({ id }) => !seen.has(id));
 
-    return ended(true);
+            if (jobs.length === 0) {
+                return ended(false);
+            }
+
+            listed += results!.length;
+
+            for (const job of jobs) {
+                if (seen.size === search.max_jobs) {
+                    return ended(true);
+                }
+
+                seen.add(job.id);
+                const status = await visit(
+                    `${site.origin}/jobs/view/${job.id}`,
+                );
+                await keepJob(job, status !== 404 && status !== 410);
+            }
+        }
+
+        return ended(true);
+    }
 
     async function keepJob(job: Listed, exists: boolean): Promise<void> {
         // LinkedIn may lead to other jobs when this one is gone.
         const found = exists && isPageOf(job.id, page);
         const data = found ? await readJob(page, job) : null;
+
+        if (exists && data === null) {
+            await watch(view);
+        }
 
         if (data !== null) {
             read++;

@@ -11,7 +11,8 @@ export type JobPage =
     | 'changed'
     | 'gone'
     | 'elsewhere'
-    | 'captcha';
+    | 'captcha'
+    | 'late';
 
 export const recruiter = 'Rita Recrutadora';
 

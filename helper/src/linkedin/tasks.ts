@@ -23,6 +23,12 @@ export type LinkedInSite = {
 
     /** How long to wait for LinkedIn to say that an application was sent. */
     confirmMs: number;
+
+    /** How long a page stays the same before it counts as settled. */
+    settleMs: number;
+
+    /** How much longer a page that keeps changing is looked at. */
+    settleMaxMs: number;
 };
 
 export const linkedInSite: LinkedInSite = {
@@ -34,6 +40,8 @@ export const linkedInSite: LinkedInSite = {
     betweenPagesMs: 3_000,
     pageMs: 15_000,
     confirmMs: 30_000,
+    settleMs: 5_000,
+    settleMaxMs: 15_000,
 };
 
 /** Tests give it a local site that imitates LinkedIn. */

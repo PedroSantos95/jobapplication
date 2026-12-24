@@ -46,6 +46,7 @@ await test('each browser and LinkedIn problem has a text of its own', () => {
         'linkedin_warning',
         'linkedin_signed_out',
         'linkedin_sign_in_page',
+        'linkedin_unconfirmed',
         'from_the_future',
     ];
 

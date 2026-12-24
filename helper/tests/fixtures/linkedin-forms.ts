@@ -32,7 +32,17 @@ export type ApplyForm = {
     steps: { title: string; fields: FormField[] }[];
 
     /** What happens once the application is sent. */
-    after?: 'confirmed' | 'lost' | 'captcha';
+    after?:
+        | 'confirmed'
+        | 'lost'
+        | 'captcha'
+        | 'late'
+        | 'loading'
+        | 'moving'
+        | 'blank';
+
+    /** A challenge comes instead of the form, or instead of the next step. */
+    challenge?: 'form' | 'step';
 };
 
 export type ApplyPage = ApplyForm | 'closed' | 'applied' | 'external';
@@ -164,17 +174,18 @@ function show() {
       if (field.type !== 'file') answers[field.label] = given;
     });
     if (wrong) return;
-    if (!last) { step++; setTimeout(show, 50); return; }
+    if (!last) { if (form.challenge === 'step') { location.href = '/captcha/late'; return; } step++; setTimeout(show, 50); return; }
     button.disabled = true;
     try {
       await (await fetch('/submit/${id}', { method: 'POST', body: JSON.stringify({ answers, files }) })).text();
-      if (form.after === 'captcha') { location.href = '/captcha'; return; }
+      const next = { captcha: '/captcha', late: '/captcha/late', loading: '/captcha/loading', moving: '/captcha/moving', blank: '/captcha/never' }[form.after];
+      if (next) { location.href = next; return; }
       const done = make('div', {}, make('h2', {}, 'Candidatura enviada'), make('p', {}, 'A sua candidatura foi enviada para Exemplo Lda.'));
       done.setAttribute('role', 'dialog');
       here.replaceChildren(done);
     } catch { button.disabled = false; }
   };
 }
-document.getElementById('open')?.addEventListener('click', () => setTimeout(show, 50));
+document.getElementById('open')?.addEventListener('click', () => { if (form.challenge === 'form') location.href = '/captcha/late'; else setTimeout(show, 50); });
 </script></body></html>`;
 }
