@@ -200,10 +200,18 @@ export class HelperApi {
         state: StopState,
         errorCode: string,
         signal?: AbortSignal,
+        resumesInMs: number | null = null,
     ): Promise<void> {
         await this.send(
             `tasks/${task.id}/stop`,
-            { attempt: task.attempt, state, error_code: errorCode },
+            {
+                attempt: task.attempt,
+                state,
+                error_code: errorCode,
+                ...(resumesInMs === null
+                    ? {}
+                    : { resumes_in: Math.ceil(resumesInMs / 1000) }),
+            },
             signal,
         );
     }

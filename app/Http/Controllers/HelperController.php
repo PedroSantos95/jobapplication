@@ -54,6 +54,21 @@ class HelperController extends Controller
         return to_route('helpers.index');
     }
 
+    /**
+     * Try an AI again before its limit was due to reset. Several pages offer
+     * this, and the person stays on the one they were.
+     */
+    public function resumeAi(Request $request, HelperTaskQueue $queue): RedirectResponse
+    {
+        $data = $request->validate(['ai' => ['required', Rule::enum(AiProvider::class)]], attributes: ['ai' => __('ai.field')]);
+        $ai = AiProvider::from($data['ai']);
+        $queue->resumeAi($ai);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('ai.resumed', ['ai' => $ai->label()])]);
+
+        return back(fallback: route('helper-tasks.index'));
+    }
+
     public function storeCode(): RedirectResponse
     {
         Gate::authorize('create', HelperLinkCode::class);

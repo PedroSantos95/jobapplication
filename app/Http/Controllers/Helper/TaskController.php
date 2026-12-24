@@ -21,6 +21,9 @@ use Illuminate\Validation\Rule;
  */
 class TaskController extends Controller
 {
+    /** No plan has a limit longer than a month. */
+    private const int MAX_RESUMES_IN = 32 * 86400;
+
     public function __construct(private HelperTaskQueue $queue, private LinkedInIntegration $linkedIn) {}
 
     public function next(Request $request): JsonResponse
@@ -119,6 +122,8 @@ class TaskController extends Controller
             ])],
             // A code and never a message, which could quote personal data.
             'error_code' => ['required', 'string', 'max:64', 'regex:/^[a-z][a-z0-9_]*$/D'],
+            // The two clocks may differ, so it counts from now.
+            'resumes_in' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_RESUMES_IN],
         ]);
 
         $stopped = $this->queue->stop(
@@ -127,6 +132,7 @@ class TaskController extends Controller
             $attempt,
             HelperTaskState::from($data['state']),
             $data['error_code'],
+            $data['resumes_in'] ?? null,
         );
 
         return $stopped ? $this->outcome($task, 200) : $this->refused($task);

@@ -4,18 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Actions\ApplicationApprovals;
 use App\Actions\PrepareApplication;
+use App\Actions\ReviewBatch;
 use App\Actions\SaveApplicationDraft;
 use App\Actions\SendApplicationEmail;
 use App\Actions\SubmitOnLinkedIn;
 use App\Actions\TrackApplication;
 use App\Enums\AiProvider;
 use App\Enums\ApplicationState;
+use App\Enums\BatchItemState;
 use App\Enums\DraftLanguage;
 use App\Exceptions\ApplicationNotReady;
 use App\Exceptions\ApplicationRefused;
 use App\HelperTasks\HelperTaskQueue;
 use App\Http\Requests\ApplicationEditRequest;
 use App\Models\Application;
+use App\Models\ApplicationBatch;
+use App\Models\ApplicationBatchItem;
 use App\Models\ApplicationDraft;
 use App\Models\ApplicationEmail;
 use App\Models\ApplicationEvent;
@@ -24,6 +28,7 @@ use App\Support\AiChoice;
 use App\Support\DraftChecks;
 use App\Support\EmailMessage;
 use App\Support\GmailApi;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -36,7 +41,14 @@ use Inertia\Response;
 
 class ApplicationController extends Controller
 {
-    public function __construct(private PrepareApplication $applications, private TrackApplication $tracking) {}
+    /** How many of the last batches to look at. */
+    private const int BATCHES = 20;
+
+    public function __construct(
+        private PrepareApplication $applications,
+        private TrackApplication $tracking,
+        private ReviewBatch $review,
+    ) {}
 
     public function index(): Response
     {
@@ -53,6 +65,7 @@ class ApplicationController extends Controller
                     ...$application->only(['id', 'job_title', 'job_company', 'state', 'created_at']),
                     ...$this->tracking($application),
                 ]),
+            'batches' => $this->unfinishedBatches(),
         ]);
     }
 
@@ -70,6 +83,7 @@ class ApplicationController extends Controller
         $draft?->setRelation('application', $application);
         $approved = $approvals->approvedDraft($application);
         $task = $application->helperTask;
+        $batch = $this->batch($request, $application);
 
         return Inertia::render('applications/Show', [
             'application' => [
@@ -83,6 +97,8 @@ class ApplicationController extends Controller
                 'editable' => $application->state->isEditable(),
                 ...$this->tracking($application),
             ],
+            // Only while going through a batch.
+            'review' => $batch === null ? null : ['batch' => $batch->id, 'remaining' => $this->review->remaining($batch)],
             'history' => $this->history($application),
             'approval' => $approved === null ? null : [
                 'version' => $approved->version,
@@ -145,12 +161,13 @@ class ApplicationController extends Controller
         }
 
         // Without the version in the address, so the new one shows up.
-        return to_route('applications.show', $application);
+        return $this->page($application, $this->batch($request, $application));
     }
 
     public function edit(ApplicationEditRequest $request, Application $application, SaveApplicationDraft $drafts): RedirectResponse
     {
         $changes = $request->validated();
+        $batch = $this->batch($request, $application);
 
         try {
             $draft = $drafts->edit($application, (int) $changes['version'], (int) $changes['latest'], Arr::only($changes, ['cv', 'letter', 'email']));
@@ -159,9 +176,12 @@ class ApplicationController extends Controller
             throw ValidationException::withMessages(['version' => __("applications.refused.{$refused->reason}")]);
         }
 
-        $this->toast('success', __('applications.saved', ['version' => $draft->version]));
+        $next = $batch === null ? $application : $this->review->edited($batch, $application);
+        $this->toast('success', $next->is($application)
+            ? __('applications.saved', ['version' => $draft->version])
+            : __('batches.edited', ['version' => $draft->version, 'title' => $application->job_title]));
 
-        return to_route('applications.show', $application);
+        return $this->page($next, $batch);
     }
 
     /**
@@ -181,24 +201,34 @@ class ApplicationController extends Controller
             $this->toast('error', __("applications.refused.{$refused->reason}"));
         }
 
-        return to_route('applications.show', $application);
+        return $this->page($application, $this->batch($request, $application));
     }
 
     public function approve(Request $request, Application $application, ApplicationApprovals $approvals): RedirectResponse
     {
         Gate::authorize('update', $application);
         $data = $request->validate(['version' => ['required', 'integer', 'min:1']]);
+        $batch = $this->batch($request, $application);
 
         try {
             $approvals->approve($application, (int) $data['version']);
         } catch (ApplicationRefused $refused) {
             $this->toast('error', __("applications.refused.{$refused->reason}"));
+
+            return $this->page($application, $batch);
         }
 
-        return to_route('applications.show', $application);
+        if ($batch === null) {
+            return $this->page($application);
+        }
+
+        $this->toast('success', __('batches.approved', ['title' => $application->job_title]));
+        $next = $this->review->next($batch);
+
+        return $next === null ? to_route('batches.show', $batch) : $this->page($next, $batch);
     }
 
-    public function reopen(Application $application, ApplicationApprovals $approvals): RedirectResponse
+    public function reopen(Request $request, Application $application, ApplicationApprovals $approvals): RedirectResponse
     {
         Gate::authorize('update', $application);
 
@@ -208,7 +238,51 @@ class ApplicationController extends Controller
             $this->toast('error', __("applications.refused.{$refused->reason}"));
         }
 
-        return to_route('applications.show', $application);
+        return $this->page($application, $this->batch($request, $application));
+    }
+
+    /**
+     * The batch the person is going through, when the request names one.
+     */
+    private function batch(Request $request, Application $application): ?ApplicationBatch
+    {
+        if (! $request->filled('batch')) {
+            return null;
+        }
+
+        return ApplicationBatch::query()
+            ->whereHas('items', fn (Builder $items) => $items->where('application_id', $application->id)->whereNull('left_out'))
+            ->findOrFail($request->integer('batch'));
+    }
+
+    private function page(Application $application, ?ApplicationBatch $batch = null): RedirectResponse
+    {
+        return to_route('applications.show', [$application, ...($batch === null ? [] : ['batch' => $batch->id])]);
+    }
+
+    /**
+     * The newest batches that still go on or need the person, with how many
+     * jobs are in each state.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function unfinishedBatches(): array
+    {
+        $unfinished = [BatchItemState::Waiting, BatchItemState::Writing, BatchItemState::Stopped, BatchItemState::ToReview];
+
+        $batches = ApplicationBatch::query()
+            ->with(['items.application:id,user_id,state,helper_task_id', 'items.application.helperTask:id,user_id,state'])
+            ->latest('id')
+            ->limit(self::BATCHES)
+            ->get()
+            ->map(fn (ApplicationBatch $batch) => [
+                ...$batch->only(['id', 'created_at']),
+                'counts' => $batch->items->countBy(fn (ApplicationBatchItem $item) => $item->state()->value)->all(),
+            ])
+            ->filter(fn (array $batch) => array_any($unfinished, fn (BatchItemState $state) => isset($batch['counts'][$state->value])))
+            ->all();
+
+        return array_values($batches);
     }
 
     /**

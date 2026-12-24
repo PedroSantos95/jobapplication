@@ -32,15 +32,15 @@ A helper gets its token with `POST /api/helper/v1/link`, the only request withou
 
 Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept: application/json` and `Authorization: Bearer <helper token>`. The token sees only the tasks of the person it belongs to. Send the version of the helper in `X-Helper-Version`.
 
-| Path                    | Body                                       | Answer                                                               |
-| ----------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
-| `tasks/next`            | `capabilities`, `versions`, `ai`, `paused` | `task`, or `null` when there is nothing to do, and `latest_version`  |
-| `tasks/{id}/renew`      | `attempt`                                  | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
-| `tasks/{id}/submission` | `attempt`                                  | The same. Ask right before submitting anything, and only then submit |
-| `tasks/{id}/part`       | `attempt`, `part`                          | `state`, `error_code`                                                |
-| `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model`   | `state`, `error_code`                                                |
-| `tasks/{id}/stop`       | `attempt`, `state`, `error_code`           | `state`, `error_code`                                                |
-| `linkedin/report`       | `event`                                    | `paused`                                                             |
+| Path                    | Body                                           | Answer                                                               |
+| ----------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
+| `tasks/next`            | `capabilities`, `versions`, `ai`, `paused`     | `task`, or `null` when there is nothing to do, and `latest_version`  |
+| `tasks/{id}/renew`      | `attempt`                                      | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
+| `tasks/{id}/submission` | `attempt`                                      | The same. Ask right before submitting anything, and only then submit |
+| `tasks/{id}/part`       | `attempt`, `part`                              | `state`, `error_code`                                                |
+| `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model`       | `state`, `error_code`                                                |
+| `tasks/{id}/stop`       | `attempt`, `state`, `error_code`, `resumes_in` | `state`, `error_code`                                                |
+| `linkedin/report`       | `event`                                        | `paused`                                                             |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
 - `ai` says how each AI on the computer is, such as `{"claude": "ready", "codex": "signed_out"}`. `ready` can work now, `paused` is signed in but left alone for a while, such as after a limit, `signed_out` has no sign-in with the person's plan, and `missing` is not installed. Send `ai` in `capabilities` while at least one is `ready`. The helper only receives tasks for an AI that is `ready`. Without this field it only receives tasks for `claude`, as before there was a choice.
@@ -53,12 +53,13 @@ Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept:
 - With a result of an AI task, `provider` and `model` say what answered, such as `codex` and the name of the model. Both may be missing or `null`.
 - `part` is a piece of the work that stays whatever becomes of the task, for types with a `part.json`. Send it before going on, and send the same one again when there is no answer. After a 409 or 422, stop.
 - `stop` gives the task up. `state` is `queued` to let it run again, `failed`, or `waiting_for_user` when the person has to do something first. `error_code` is a code such as `signed_out`, in lower case with underscores. Never send a message, which could quote personal data. The answer has the state the task really got.
+- `resumes_in` goes with `ai_limit` when the AI said when its limit resets: the seconds from now until then, up to 32 days. Leave it out when that is not certain. Whatever `state` says, a task stopped with `ai_limit` returns to the queue without using up an attempt, and no task for that AI is handed out until the limit resets. Without `resumes_in` that is half an hour, and then the oldest one tries again. The person can end the wait earlier.
 
 The codes of the helper for AI tasks, and the state it asks for:
 
 | Code             | State              | When                                           |
 | ---------------- | ------------------ | ---------------------------------------------- |
-| `ai_limit`       | `waiting_for_user` | The person's plan reached its limit            |
+| `ai_limit`       | `queued`           | The person's plan reached its limit            |
 | `ai_signed_out`  | `waiting_for_user` | The AI program is not signed in, or no longer  |
 | `ai_missing`     | `waiting_for_user` | The AI program is not installed, or is too old |
 | `ai_timeout`     | `failed`           | No answer in time                              |

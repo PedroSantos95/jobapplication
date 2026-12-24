@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { runProgram } from '../process.ts';
 import type { Command, Outcome } from '../process.ts';
+import { timeToReset } from './limit.ts';
 import {
     environmentWithout,
     inEmptyFolder,
@@ -15,12 +16,7 @@ import {
 import { buildPrompt, SYSTEM_PROMPT } from './prompt.ts';
 import type { Prompt } from './prompt.ts';
 import { AiError } from './provider.ts';
-import type {
-    AiAnswer,
-    AiErrorCode,
-    AiProvider,
-    AiStatus,
-} from './provider.ts';
+import type { AiAnswer, AiProvider, AiStatus } from './provider.ts';
 
 /**
  * Everything that gives Codex a tool or more to read. A read-only sandbox
@@ -198,7 +194,7 @@ function readResult(outcome: Outcome, input: string): AiAnswer {
         .join('');
 
     if (outcome.code !== 0) {
-        throw new AiError(classifyError(said));
+        throw problem(said);
     }
 
     const result = parseJson(outcome.stdout);
@@ -224,7 +220,7 @@ function usedModel(said: string): string | null {
         : null;
 }
 
-function classifyError(said: string): AiErrorCode {
+function problem(said: string): AiError {
     // Each retry also prints one. The last is the reason it gave up.
     const text = said.slice(
         Math.max(0, ...[...said.matchAll(/^error: /gim)].map((m) => m.index)),
@@ -235,7 +231,7 @@ function classifyError(said: string): AiErrorCode {
             text,
         )
     ) {
-        return 'ai_missing';
+        return new AiError('ai_missing');
     }
 
     if (
@@ -243,7 +239,7 @@ function classifyError(said: string): AiErrorCode {
             text,
         )
     ) {
-        return 'ai_signed_out';
+        return new AiError('ai_signed_out');
     }
 
     // A busy server also speaks of a rate limit, which is not the plan's.
@@ -252,10 +248,10 @@ function classifyError(said: string): AiErrorCode {
             text,
         )
     ) {
-        return 'ai_limit';
+        return new AiError('ai_limit', timeToReset(text));
     }
 
-    return 'ai_error';
+    return new AiError('ai_error');
 }
 
 /**

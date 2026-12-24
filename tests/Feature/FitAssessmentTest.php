@@ -65,13 +65,14 @@ class FitAssessmentTest extends ApplicationTestCase
 
         $versions = ['capabilities' => ['ai'], 'versions' => ['assess_fit' => [1]]];
         $task = $this->callApi('tasks/next', [...$versions, 'ai' => ['claude' => 'ready', 'codex' => 'ready']])->assertJsonPath('task.ai_provider', 'codex')->json('task');
-        $this->callApi("tasks/{$task['id']}/stop", ['attempt' => 1, 'state' => 'waiting_for_user', 'error_code' => 'ai_limit'])->assertOk();
+        $this->callApi("tasks/{$task['id']}/stop", ['attempt' => 1, 'state' => 'queued', 'error_code' => 'ai_limit'])->assertOk();
         $this->get(route('jobs.index'))->assertInertia(fn (Assert $page) => $page
             ->where('ai.default', 'claude')->where('jobs.0.fit_task.ai_provider', 'codex'));
         $this->get(route('jobs.show', $this->job))->assertInertia(fn (Assert $page) => $page
             ->where('fitTask.id', $task['id'])->where('fitTask.error_code', 'ai_limit')->where('fitTask.other_ai', 'claude'));
 
         // Back to Codex, which answers this time.
+        $this->travel(31)->minutes();
         $this->post(route('helper-tasks.ai', $task['id']), ['ai' => 'claude']);
         $this->post(route('helper-tasks.ai', $task['id']), ['ai' => 'codex']);
         $task = $this->callApi('tasks/next', [...$versions, 'ai' => ['codex' => 'ready']])->json('task');

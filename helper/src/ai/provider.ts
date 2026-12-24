@@ -13,9 +13,13 @@ export type AiErrorCode =
 export class AiError extends Error {
     readonly code: AiErrorCode;
 
-    constructor(code: AiErrorCode) {
+    /** After a limit, when the AI said until when. */
+    readonly resumesInMs: number | null;
+
+    constructor(code: AiErrorCode, resumesInMs: number | null = null) {
         super(`The AI stopped with ${code}.`);
         this.code = code;
+        this.resumesInMs = resumesInMs;
     }
 }
 

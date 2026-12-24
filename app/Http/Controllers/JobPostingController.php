@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Actions\PrepareApplication;
+use App\Actions\PrepareBatch;
 use App\Actions\RequestFitAssessments;
 use App\Actions\SaveJobPosting;
 use App\Enums\JobSource;
 use App\Exceptions\UnreadableJobPage;
 use App\HelperTasks\HelperTaskQueue;
+use App\Models\Application;
 use App\Models\CareerProfile;
 use App\Models\JobArchive;
 use App\Models\JobPosting;
@@ -65,7 +67,8 @@ class JobPostingController extends Controller
             // Each one is a search, so the page does not wait for them.
             'newJobs' => Inertia::defer(fn () => (object) SavedJobSearch::query()->get()
                 ->mapWithKeys(fn (SavedJobSearch $search) => [$search->id => $list->countNew($search)])->all()),
-            'maxAssessed' => RequestFitAssessments::MAX_JOBS,
+            // The same for asking about the fit and for preparing several.
+            'maxSelected' => min(RequestFitAssessments::MAX_JOBS, PrepareBatch::MAX_JOBS),
             'readiness' => fn () => $applications->readiness(),
             'ai' => fn () => $ai->forPage(),
         ]);
@@ -234,6 +237,9 @@ class JobPostingController extends Controller
             $scored[$id]->setAttribute('description', $description);
         }
 
+        $applied = Application::query()
+            ->whereIn('job_posting_id', array_merge(...array_map(fn (Collection $group) => $group->modelKeys(), array_values($groups))))
+            ->pluck('id', 'job_posting_id');
         $profileVersion = CareerProfile::current()->version();
         $rows = [];
 
@@ -253,6 +259,8 @@ class JobPostingController extends Controller
                 'added_at' => $group->min('created_at'),
                 'expired' => $job->isExpired(),
                 'old' => $job->isOld(),
+                // Applying to one counts for the whole group.
+                'application_id' => $group->map(fn (JobPosting $member) => $applied->get($member->id))->filter()->first(),
                 'sources' => $group->map(fn (JobPosting $member) => $member->only(['id', 'source', 'url']))->values(),
                 'fit' => $fitted?->fit === null ? null : [
                     ...$fitted->fit->only(['score', 'recommendation']),

@@ -7,6 +7,7 @@ import {
     Gauge,
     Plus,
     Search,
+    Sparkles,
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import OptionSelect from '@/components/career-profile/OptionSelect.vue';
@@ -14,6 +15,7 @@ import EmptyPage from '@/components/EmptyPage.vue';
 import AssessDialog from '@/components/fit/AssessDialog.vue';
 import FitBadge from '@/components/fit/FitBadge.vue';
 import Heading from '@/components/Heading.vue';
+import BatchDialog from '@/components/jobs/BatchDialog.vue';
 import JobDialog from '@/components/jobs/JobDialog.vue';
 import JobFilterForm from '@/components/jobs/JobFilterForm.vue';
 import SavedSearches from '@/components/jobs/SavedSearches.vue';
@@ -48,8 +50,8 @@ const props = defineProps<{
     searches: SavedSearch[];
     /** How many are new in each saved search. It comes after the page. */
     newJobs?: Record<number, number>;
-    /** How many jobs can be assessed at once. */
-    maxAssessed: number;
+    /** How many jobs can be chosen at once. */
+    maxSelected: number;
     readiness: Readiness;
     ai: AiChoice;
 }>();
@@ -63,7 +65,11 @@ defineOptions({
 const filtered = computed(() => Object.keys(props.filters).length > 0);
 const adding = ref(false);
 const assessing = ref(false);
+const preparing = ref(false);
 const selected = ref<number[]>([]);
+const selectedJobs = computed(() =>
+    props.jobs.filter((job) => selected.value.includes(job.id)),
+);
 
 const sorts = [
     { value: 'newest', label: t('jobs.sort_newest') },
@@ -144,6 +150,12 @@ const linked = (job: ListedJob) =>
         :readiness="readiness"
         :ai="ai"
         @asked="selected = []"
+    />
+    <BatchDialog
+        v-model:open="preparing"
+        :jobs="selectedJobs"
+        :readiness="readiness"
+        :ai="ai"
     />
 
     <EmptyPage
@@ -256,14 +268,28 @@ const linked = (job: ListedJob) =>
                 <Label for="jobs-sort">{{ t('jobs.sort') }}</Label>
                 <OptionSelect id="jobs-sort" v-model="sort" :options="sorts" />
             </div>
-            <Button
-                v-if="selected.length > 0"
-                data-test="assess-selected"
-                @click="assessing = true"
-            >
-                <Gauge />
-                {{ t('jobs.fit.assess_selected', { count: selected.length }) }}
-            </Button>
+            <div v-if="selected.length > 0" class="flex flex-wrap gap-2">
+                <Button
+                    variant="outline"
+                    data-test="assess-selected"
+                    @click="assessing = true"
+                >
+                    <Gauge />
+                    {{
+                        t('jobs.fit.assess_selected', {
+                            count: selected.length,
+                        })
+                    }}
+                </Button>
+                <Button data-test="prepare-selected" @click="preparing = true">
+                    <Sparkles />
+                    {{
+                        t('batches.prepare_selected', {
+                            count: selected.length,
+                        })
+                    }}
+                </Button>
+            </div>
             <p v-else class="text-sm text-muted-foreground">
                 {{ t('jobs.fit.select_hint') }}
             </p>
@@ -294,7 +320,7 @@ const linked = (job: ListedJob) =>
                         :model-value="selected.includes(job.id)"
                         :disabled="
                             !selected.includes(job.id) &&
-                            selected.length >= maxAssessed
+                            selected.length >= maxSelected
                         "
                         :aria-label="t('jobs.fit.select', { title: job.title })"
                         @update:model-value="select(job.id, $event === true)"

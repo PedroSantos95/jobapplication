@@ -16,6 +16,8 @@ const props = defineProps<{
     approval: Approval | null;
     /** Whether the AI is writing another version. */
     working: boolean;
+    /** The one the person is going through. */
+    batch?: number;
 }>();
 
 const processing = ref(false);
@@ -71,7 +73,12 @@ const options = {
             v-if="approval"
             variant="outline"
             :disabled="processing"
-            @click="router.delete(reopen(props.applicationId).url, options)"
+            @click="
+                router.delete(
+                    reopen(props.applicationId, { query: { batch } }).url,
+                    options,
+                )
+            "
             >{{ t('applications.reopen') }}</Button
         >
         <Button
@@ -81,7 +88,7 @@ const options = {
             @click="
                 router.post(
                     approve(props.applicationId).url,
-                    { version },
+                    { version, batch },
                     options,
                 )
             "

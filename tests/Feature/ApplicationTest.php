@@ -279,7 +279,7 @@ class ApplicationTest extends ApplicationTestCase
     {
         $application = $this->ask();
         $waiting = $this->next();
-        $this->callApi("tasks/{$waiting}/stop", ['attempt' => 1, 'state' => 'waiting_for_user', 'error_code' => 'ai_limit'])->assertOk();
+        $this->callApi("tasks/{$waiting}/stop", ['attempt' => 1, 'state' => 'waiting_for_user', 'error_code' => 'ai_signed_out'])->assertOk();
 
         $this->again($application);
 

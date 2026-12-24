@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\SettingsController as AdminSettingsController;
+use App\Http\Controllers\ApplicationBatchController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\ApplicationEmailController;
 use App\Http\Controllers\ApplicationFileController;
@@ -78,6 +79,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('applications/{application}/approval', 'reopen')->whereNumber('application')->name('reopen');
         Route::post('jobs/{job}/application', 'store')->whereNumber('job')->name('store');
     });
+    Route::prefix('applications/batches')->name('batches.')->controller(ApplicationBatchController::class)->group(function () {
+        Route::post('/', 'store')->middleware('throttle:20,1,application-batch')->name('store');
+        Route::get('{batch}', 'show')->whereNumber('batch')->name('show');
+        Route::post('{batch}/review', 'review')->whereNumber('batch')->name('review');
+        Route::post('{batch}/later', 'later')->whereNumber('batch')->name('later');
+        Route::post('{batch}/discard', 'discard')->whereNumber('batch')->name('discard');
+        Route::post('{batch}/cancel', 'cancel')->whereNumber('batch')->name('cancel');
+        Route::post('{batch}/ai', 'changeAi')->whereNumber('batch')->name('ai');
+        Route::post('{batch}/items/{item}/retry', 'retry')->whereNumber(['batch', 'item'])->name('retry');
+    });
     Route::prefix('applications/{application}')->whereNumber('application')->name('applications.')->controller(ApplicationStatusController::class)->group(function () {
         Route::post('status', 'store')->name('status');
         Route::post('correction', 'correct')->name('correct');
@@ -131,6 +142,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('code', 'storeCode')->middleware('throttle:20,1,helper-code')->name('code');
         Route::post('check', 'check')->name('check');
         Route::put('ai', 'updateAi')->name('ai');
+        Route::post('ai/resume', 'resumeAi')->name('ai.resume');
         Route::delete('{helper}', 'destroy')->whereNumber('helper')->name('destroy');
     });
     Route::prefix('settings/helper/tasks')->name('helper-tasks.')->controller(HelperTaskController::class)->group(function () {

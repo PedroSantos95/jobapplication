@@ -18,6 +18,8 @@ const props = defineProps<{
     latest: number;
     approved: boolean;
     part: ScreenPart;
+    /** The one the person is going through. Saving opens the next. */
+    batch?: number;
 }>();
 
 const emit = defineEmits<{
@@ -65,10 +67,11 @@ onBeforeUnmount(
 function submit(): void {
     router.post(
         edit(props.applicationId).url,
-        { version, latest, ...values.value },
+        { version, latest, batch: props.batch, ...values.value },
         {
-            preserveScroll: true,
-            preserveState: true,
+            // Another application starts from the top.
+            preserveScroll: props.batch === undefined ? true : 'errors',
+            preserveState: props.batch === undefined ? true : 'errors',
             onStart: () => (processing.value = true),
             onFinish: () => (processing.value = false),
             onError: (received) => void showErrors(received),

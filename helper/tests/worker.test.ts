@@ -271,7 +271,7 @@ await test('a request for changes gives Claude the earlier version as data', asy
 
 for (const name of aiNames) {
     for (const [mode, state, code] of [
-        ['limit', 'waiting_for_user', 'ai_limit'],
+        ['limit', 'queued', 'ai_limit'],
         ['signed-out', 'waiting_for_user', 'ai_signed_out'],
         ['no-shape', 'failed', 'invalid_result'],
         ['hang', 'failed', 'ai_timeout'],
@@ -291,11 +291,16 @@ for (const name of aiNames) {
             );
             await until(() => app.of('stop').length === 1, 'the stop');
 
-            assert.deepEqual(app.of('stop')[0]!.body, {
-                attempt: 1,
-                state,
-                error_code: code,
-            });
+            const { resumes_in: resumesIn, ...body } = app.of('stop')[0]!.body;
+            assert.deepEqual(body, { attempt: 1, state, error_code: code });
+            // Both fakes say "3 PM". In the minutes after it, that is unsure.
+            assert.ok(
+                resumesIn === undefined ||
+                    (mode === 'limit' &&
+                        Number.isInteger(resumesIn) &&
+                        (resumesIn as number) > 0 &&
+                        (resumesIn as number) <= 86_460),
+            );
             assert.equal(app.of('result').length, 0);
             assert.doesNotMatch(log.join('\n'), /segredo/);
             // A browser task can also get `invalid_result`, so it names no AI.

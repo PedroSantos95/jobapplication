@@ -69,7 +69,8 @@ export const defaultTiming: Timing = {
 
 /** What becomes of the task. The person can repeat it in all cases but one. */
 const stateAfter: Record<AiErrorCode | BrowserErrorCode, StopState> = {
-    ai_limit: 'waiting_for_user',
+    // The web app holds the tasks of that AI until the limit resets.
+    ai_limit: 'queued',
     ai_signed_out: 'waiting_for_user',
     ai_missing: 'waiting_for_user',
     ai_timeout: 'failed',
@@ -533,7 +534,12 @@ export class Worker {
         }
 
         this.log(this.stoppedText(task, code));
-        await this.stop(task, stateAfter[code], code);
+        await this.stop(
+            task,
+            stateAfter[code],
+            code,
+            error instanceof AiError ? error.resumesInMs : null,
+        );
     }
 
     /**
@@ -568,12 +574,13 @@ export class Worker {
         task: Task,
         state: StopState,
         code: string,
+        resumesInMs: number | null = null,
     ): Promise<void> {
         const signal = AbortSignal.timeout(STOP_TIMEOUT_MS);
 
         try {
             await this.insist(
-                () => this.api.stop(task, state, code, signal),
+                () => this.api.stop(task, state, code, signal, resumesInMs),
                 signal,
             );
         } catch (error) {

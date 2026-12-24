@@ -177,7 +177,7 @@ class AiChoiceTest extends ApplicationTestCase
         // By itself nothing goes to Claude.
         $this->report(['claude' => 'ready', 'codex' => 'paused'])->assertExactJson(['task' => null]);
         $this->get(route('helper-tasks.index'))->assertInertia(fn (Assert $page) => $page
-            ->where('tasks.0.waits_for_ai', $stop === null)
+            ->where('tasks.0.waits_for_ai', in_array($stop, [null, ['queued', 'ai_limit']], true))
             ->where('tasks.0.other_ai', 'claude'));
 
         $this->from(route('helper-tasks.index'))->post(route('helper-tasks.ai', $task), ['ai' => 'gemini'])->assertSessionHasErrors('ai');
@@ -195,10 +195,73 @@ class AiChoiceTest extends ApplicationTestCase
     {
         return [
             'queued' => [null],
-            'at the limit' => [['waiting_for_user', 'ai_limit']],
+            'at the limit' => [['queued', 'ai_limit']],
             'signed out' => [['waiting_for_user', 'ai_signed_out']],
             'too slow' => [['failed', 'ai_timeout']],
         ];
+    }
+
+    public function test_after_a_limit_every_task_of_that_ai_waits_until_it_resets(): void
+    {
+        $first = $this->add();
+        $second = $this->add();
+        $codex = $this->add(AiProvider::Codex);
+        $this->report(self::BOTH)->assertJsonPath('task.id', $first->id);
+        // An older helper asks for the person instead.
+        $this->stopAtLimit($first, 1, ['resumes_in' => 7200, 'state' => 'waiting_for_user'])->assertOk()->assertJsonPath('state', 'queued');
+
+        // The other AI goes on, and nothing changes to it by itself.
+        $this->report(self::BOTH)->assertJsonPath('task.id', $codex->id);
+        $this->finishProbe($codex, 'codex')->assertOk();
+        $this->report(self::BOTH)->assertExactJson(['task' => null]);
+        $this->get(route('helper-tasks.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('tasks.1.id', $second->id)
+            ->where('tasks.1.waits_for_ai', true)
+            ->where('tasks.1.other_ai', 'codex')
+            ->where('tasks.1.resumes_at', '2027-01-15T14:00:00.000000Z')
+            ->where('tasks.1.resume_is_guess', false));
+        $this->get(route('helpers.index'))->assertInertia(fn (Assert $page) => $page->where('ai.statuses', ['claude' => 'paused', 'codex' => 'ready']));
+
+        $this->travelTo('2027-01-15 13:59:59');
+        $this->report(self::BOTH)->assertExactJson(['task' => null]);
+        $this->travelTo('2027-01-15 14:00:01');
+        $this->report(self::BOTH)->assertJsonPath('task.id', $first->id)->assertJsonPath('task.attempt', 2);
+    }
+
+    public function test_an_unknown_limit_is_tried_again_later_and_uses_up_no_task(): void
+    {
+        $task = $this->add();
+
+        // More times than a task may be tried.
+        foreach (range(1, 5) as $attempt) {
+            $this->report(self::BOTH)->assertJsonPath('task.id', $task->id)->assertJsonPath('task.attempt', $attempt);
+            $this->stopAtLimit($task, $attempt)->assertOk()->assertJsonPath('state', 'queued');
+            $this->report(self::BOTH)->assertExactJson(['task' => null]);
+            $this->get(route('helper-tasks.index'))->assertInertia(fn (Assert $page) => $page
+                ->where('tasks.0.resumes_at', now()->addMinutes(30)->toJSON())->where('tasks.0.resume_is_guess', true));
+            $this->travel(31)->minutes();
+        }
+
+        $this->assertDatabaseCount('ai_pauses', 1);
+        $this->report(self::BOTH);
+        $this->finishProbe($task, 'claude', attempt: 6)->assertOk();
+    }
+
+    public function test_only_the_person_can_end_a_limit_early(): void
+    {
+        $task = $this->add();
+        $this->report(self::BOTH);
+        $this->stopAtLimit($task, 1, ['resumes_in' => 40 * 86400])->assertUnprocessable();
+        $this->stopAtLimit($task, 1, ['resumes_in' => 86400])->assertOk();
+
+        $this->actingAs($this->other)->from(route('jobs.index'))->post(route('helpers.ai.resume'), ['ai' => 'claude'])->assertRedirect(route('jobs.index'));
+        $this->get(route('helpers.index'))->assertInertia(fn (Assert $page) => $page->where('ai.statuses.claude', null));
+        $this->actingAs($this->user);
+        $this->report(self::BOTH)->assertExactJson(['task' => null]);
+
+        $this->post(route('helpers.ai.resume'), ['ai' => 'gemini'])->assertSessionHasErrors('ai');
+        $this->post(route('helpers.ai.resume'), ['ai' => 'claude'])->assertRedirect();
+        $this->report(self::BOTH)->assertJsonPath('task.id', $task->id);
     }
 
     public function test_running_finished_and_browser_tasks_keep_their_ai(): void
@@ -271,11 +334,20 @@ class AiChoiceTest extends ApplicationTestCase
     }
 
     /**
+     * @param  array<string, mixed>  $data
      * @return TestResponse<Response>
      */
-    private function finishProbe(HelperTask $task, string $provider, ?string $model = null): TestResponse
+    private function stopAtLimit(HelperTask $task, int $attempt, array $data = []): TestResponse
     {
-        return $this->callApi("tasks/{$task->id}/result", ['attempt' => 1, 'result' => ['text' => 'x'], 'provider' => $provider, 'model' => $model]);
+        return $this->callApi("tasks/{$task->id}/stop", ['attempt' => $attempt, 'state' => 'queued', 'error_code' => 'ai_limit', ...$data]);
+    }
+
+    /**
+     * @return TestResponse<Response>
+     */
+    private function finishProbe(HelperTask $task, string $provider, ?string $model = null, int $attempt = 1): TestResponse
+    {
+        return $this->callApi("tasks/{$task->id}/result", ['attempt' => $attempt, 'result' => ['text' => 'x'], 'provider' => $provider, 'model' => $model]);
     }
 
     private function fresh(HelperTask $task): HelperTask

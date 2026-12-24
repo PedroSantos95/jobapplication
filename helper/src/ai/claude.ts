@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { runProgram } from '../process.ts';
 import type { Command, Outcome } from '../process.ts';
+import { timeToReset } from './limit.ts';
 import {
     environmentWithout,
     inEmptyFolder,
@@ -162,7 +163,7 @@ function readResult(outcome: Outcome): AiAnswer {
     }
 
     if (envelope.is_error || outcome.code !== 0) {
-        throw new AiError(classifyError(envelope));
+        throw problem(envelope);
     }
 
     if (envelope.structured_output === undefined) {
@@ -185,9 +186,7 @@ function mainModel({ modelUsage = {} }: Envelope): string | null {
     return main?.[0] ?? null;
 }
 
-function classifyError(
-    envelope: Envelope,
-): 'ai_signed_out' | 'ai_limit' | 'ai_error' {
+function problem(envelope: Envelope): AiError {
     const text = [envelope.result, ...(envelope.errors ?? [])].join('\n');
 
     if (
@@ -197,7 +196,7 @@ function classifyError(
             text,
         )
     ) {
-        return 'ai_signed_out';
+        return new AiError('ai_signed_out');
     }
 
     // A busy server also answers 429, so the status alone does not tell.
@@ -206,10 +205,10 @@ function classifyError(
             text,
         )
     ) {
-        return 'ai_limit';
+        return new AiError('ai_limit', timeToReset(text));
     }
 
-    return 'ai_error';
+    return new AiError('ai_error');
 }
 
 /**

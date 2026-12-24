@@ -11,7 +11,9 @@ return [
     | end. A task is handed out up to `max_attempts` times, and again as many
     | when the person retries it. Task inputs and results hold personal data
     | and are deleted `keep_data_days` after the last change. The code that
-    | links a computer works once, for `link_code_minutes`.
+    | links a computer works once, for `link_code_minutes`. When the plan of
+    | an AI reaches its limit and nobody says until when, its tasks wait
+    | `limit_retry_minutes` before the helper tries again.
     |
     | `latest_version` is the version of this repository's helper. Raise
     | `minimum_version` only when an older one can no longer do its work: it
@@ -27,6 +29,8 @@ return [
     'keep_data_days' => 14,
 
     'link_code_minutes' => 10,
+
+    'limit_retry_minutes' => 30,
 
     'latest_version' => '0.2.0',
 

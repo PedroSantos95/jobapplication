@@ -20,6 +20,7 @@ import DraftFiles from '@/components/applications/DraftFiles.vue';
 import DraftMessage from '@/components/applications/DraftMessage.vue';
 import EmailRecord from '@/components/applications/EmailRecord.vue';
 import FormSummary from '@/components/applications/FormSummary.vue';
+import ReviewBar from '@/components/applications/ReviewBar.vue';
 import JobAdvert from '@/components/applications/JobAdvert.vue';
 import LinkedInPanel from '@/components/applications/LinkedInPanel.vue';
 import PartTabs from '@/components/applications/PartTabs.vue';
@@ -44,6 +45,7 @@ import type {
     ScreenPart,
     SentEmail,
 } from '@/lib/applications';
+import type { Review } from '@/lib/batches';
 import { formatMoment } from '@/lib/dates';
 import { isActive } from '@/lib/helperTasks';
 import type { HelperTask } from '@/lib/helperTasks';
@@ -76,6 +78,8 @@ const props = defineProps<{
     /** `unknown` when only the person can find out if the form was sent. */
     form_sending: 'now' | 'unknown' | null;
     submitted_form: SubmittedForm | null;
+    /** While going through the applications of a batch. */
+    review: Review | null;
 }>();
 
 defineOptions({
@@ -88,6 +92,19 @@ const asking = ref(false);
 const changing = ref(false);
 const working = computed(() => props.task !== null && isActive(props.task));
 const stopped = computed(() => stoppedReason(props.task));
+
+/** Goes with each request and link, so the review goes on. */
+const inReview = computed(() =>
+    props.review === null ? {} : { batch: props.review.batch },
+);
+/** Whether the screen shows what the person has to decide about. */
+const deciding = computed(
+    () =>
+        props.review !== null &&
+        props.application.state === 'in_review' &&
+        !working.value &&
+        isLatest.value,
+);
 
 const latest = computed(() => props.versions[0]?.version ?? 0);
 const isLatest = computed(() => props.draft?.version === latest.value);
@@ -108,7 +125,9 @@ async function setEditing(now: boolean): Promise<void> {
 
     await nextTick();
     const inputs = page.value?.querySelectorAll<HTMLElement>(
-        now ? '[data-test="editor"] input' : '[data-test="edit"]',
+        now
+            ? '[data-test="editor"] input'
+            : '[data-test="edit"], [data-test="review-edit"]',
     );
     // On a phone the other parts are hidden.
     [...(inputs ?? [])].find((input) => input.offsetParent !== null)?.focus();
@@ -121,7 +140,11 @@ function focusHistory(): void {
 function restoreShown(): void {
     router.post(
         restore(props.application.id).url,
-        { version: props.draft?.version, latest: latest.value },
+        {
+            version: props.draft?.version,
+            latest: latest.value,
+            ...inReview.value,
+        },
         {
             onStart: () => (processing.value = true),
             onFinish: () => (processing.value = false),
@@ -178,7 +201,13 @@ watch(
                 </Link>
             </Button>
             <Button
-                v-if="draft && isLatest && application.editable && !editing"
+                v-if="
+                    draft &&
+                    isLatest &&
+                    application.editable &&
+                    !editing &&
+                    !deciding
+                "
                 :variant="can_email && approval ? 'outline' : 'default'"
                 data-test="edit"
                 @click="setEditing(true)"
@@ -225,7 +254,7 @@ watch(
             v-model:open="asking"
             :title="t('applications.again')"
             :description="t('applications.again_description')"
-            :url="again(application.id).url"
+            :url="again(application.id, { query: inReview }).url"
             :language="application.language"
             :readiness="readiness"
             :ai="ai"
@@ -322,7 +351,7 @@ watch(
                 <Link
                     :href="
                         show(application.id, {
-                            query: { version: item.version },
+                            query: { version: item.version, ...inReview },
                         })
                     "
                     :aria-current="
@@ -366,9 +395,12 @@ watch(
                     <p>{{ t('applications.old_version') }}</p>
                     <div class="mt-2 flex flex-wrap gap-2">
                         <Button variant="outline" size="sm" as-child>
-                            <Link :href="show(application.id)">{{
-                                t('applications.open_newest')
-                            }}</Link>
+                            <Link
+                                :href="
+                                    show(application.id, { query: inReview })
+                                "
+                                >{{ t('applications.open_newest') }}</Link
+                            >
                         </Button>
                         <Button
                             v-if="application.editable"
@@ -397,6 +429,7 @@ watch(
                 :latest="latest"
                 :approved="approval !== null"
                 :part="part"
+                :batch="review?.batch"
                 @close="setEditing(false)"
                 @part="part = $event"
             >
@@ -472,9 +505,10 @@ watch(
             />
 
             <ApprovalPanel
-                v-if="isLatest && !editing && application.editable"
+                v-if="isLatest && !editing && application.editable && !deciding"
                 class="mt-6"
                 :application-id="application.id"
+                :batch="review?.batch"
                 :version="draft.version"
                 :approval="approval"
                 :working="working"
@@ -522,6 +556,15 @@ watch(
             class="mt-6"
             :application="application"
             :history="history"
+        />
+
+        <ReviewBar
+            v-if="review && !editing"
+            :application-id="application.id"
+            :review="review"
+            :version="deciding ? (draft?.version ?? null) : null"
+            :last-change="application.last_change"
+            @edit="setEditing(true)"
         />
     </div>
 </template>

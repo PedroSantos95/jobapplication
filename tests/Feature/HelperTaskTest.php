@@ -611,7 +611,7 @@ class HelperTaskTest extends TestCase
                 'ai_model' => null,
                 // No computer said how its AIs are.
                 'waits_for_ai' => false,
-                'other_ai' => null,
+                'other_ai' => null, 'resumes_at' => null, 'resume_is_guess' => false,
                 'may_have_submitted' => false,
                 'can_retry' => false,
                 'can_cancel' => true,

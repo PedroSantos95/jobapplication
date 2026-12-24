@@ -12,11 +12,18 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { boardColumns } from '@/lib/applications';
 import type { ApplicationSummary } from '@/lib/applications';
+import { countsText } from '@/lib/batches';
+import type { BatchSummary } from '@/lib/batches';
 import { dayOf, formatDay, formatMoment } from '@/lib/dates';
 import { t } from '@/lib/i18n';
 import { index, show } from '@/routes/applications';
+import { show as showBatch } from '@/routes/batches';
 
-const props = defineProps<{ applications: ApplicationSummary[] }>();
+const props = defineProps<{
+    applications: ApplicationSummary[];
+    /** Those that still go on or need the person. */
+    batches: BatchSummary[];
+}>();
 
 defineOptions({
     layout: {
@@ -97,6 +104,37 @@ function focusChosen(): void {
             :application="chosen"
             @opener-gone="focusChosen"
         />
+
+        <section
+            v-if="batches.length > 0"
+            class="mb-6 max-w-3xl"
+            aria-labelledby="batches"
+            data-test="batches"
+        >
+            <h3 id="batches" class="mb-2 text-sm font-medium">
+                {{ t('batches.unfinished') }}
+            </h3>
+            <ul class="divide-y rounded-xl border">
+                <li
+                    v-for="batch in batches"
+                    :key="batch.id"
+                    class="relative p-3 text-sm hover:bg-accent/50"
+                >
+                    <Link
+                        :href="showBatch(batch.id)"
+                        class="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                        >{{
+                            t('batches.name', {
+                                time: formatMoment(batch.created_at),
+                            })
+                        }}</Link
+                    >
+                    <p class="text-muted-foreground">
+                        {{ countsText(batch.counts) }}
+                    </p>
+                </li>
+            </ul>
+        </section>
 
         <div class="mb-6 grid gap-2 md:hidden">
             <Label for="applications-filter">{{

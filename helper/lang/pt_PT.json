@@ -55,7 +55,7 @@
     "work.succeeded": "Tarefa :id concluída.",
     "work.dropped": "Tarefa :id já não é deste computador. Parei-a.",
     "work.stopped": "Tarefa :id parou: :reason",
-    "error.ai_limit": "chegou ao limite de utilização do plano :plan. Volto a tentar outras tarefas com o :ai dentro de alguns minutos.",
+    "error.ai_limit": "chegou ao limite de utilização do plano :plan. As tarefas com o :ai esperam até o limite renovar.",
     "error.ai_signed_out": "o :ai não tem sessão iniciada com o plano :plan. Execute noutra janela: :command",
     "error.ai_missing": "não encontrei uma versão do :ai que possa usar. Instale-o ou atualize-o.",
     "error.ai_timeout": "o :ai demorou demasiado tempo.",

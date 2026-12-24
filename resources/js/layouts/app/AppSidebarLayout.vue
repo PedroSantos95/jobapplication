@@ -30,6 +30,10 @@ withDefaults(defineProps<Props>(), {
         </AppContent>
         <BottomNav />
         <!-- On a phone, keep messages above the bottom navigation. -->
-        <Toaster :mobile-offset="{ bottom: '5rem' }" />
+        <!-- In a review the buttons of the next decision are at the bottom. -->
+        <Toaster
+            :position="$page.props.review ? 'top-right' : 'bottom-right'"
+            :mobile-offset="{ bottom: '5rem' }"
+        />
     </AppShell>
 </template>

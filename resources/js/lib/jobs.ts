@@ -67,6 +67,8 @@ export type ListedJob = JobSummary &
     Salary & {
         /** Every advert of this job, also the one shown. */
         sources: JobSourceLink[];
+        /** Of any of them. */
+        application_id: number | null;
         fit: FitSummary | null;
         /** The newest request, while it has no answer. */
         fit_task: Pick<

@@ -9,6 +9,7 @@ use App\Enums\HelperTaskState;
 use App\Exceptions\HelperTaskNotAllowed;
 use App\Exceptions\InvalidHelperTaskResult;
 use App\Exceptions\SubmissionRefused;
+use App\Models\AiPause;
 use App\Models\Helper;
 use App\Models\HelperTask;
 use App\Support\CurrentUser;
@@ -82,6 +83,8 @@ class HelperTaskQueue
     {
         $this->releaseExpired();
         $this->cancelNotAllowed();
+        $paused = AiPause::query()->active()->get()->map(fn (AiPause $pause) => $pause->ai_provider)->all();
+        $ais = array_filter($ais, fn (AiProvider $ai) => ! in_array($ai, $paused, true));
 
         $types = array_filter(
             $this->types->all(),
@@ -281,10 +284,47 @@ class HelperTaskQueue
     /**
      * The helper gives up a task: back to the queue, failed, or waiting for
      * the person. Once something may have been submitted it always waits.
+     *
+     * @param  int|null  $resumesIn  After a plan limit, the seconds until it resets, when the AI said so
      */
-    public function stop(HelperTask $task, Helper $helper, int $attempt, HelperTaskState $to, string $errorCode): bool
+    public function stop(HelperTask $task, Helper $helper, int $attempt, HelperTaskState $to, string $errorCode, ?int $resumesIn = null): bool
     {
-        return $this->holds($task, $helper, $attempt) && $this->giveUp($task, $to, $errorCode);
+        if (! $this->holds($task, $helper, $attempt)) {
+            return false;
+        }
+
+        return $errorCode === 'ai_limit' && $task->ai_provider !== null
+            ? $this->waitForLimit($task, $task->ai_provider, $resumesIn)
+            : $this->giveUp($task, $to, $errorCode);
+    }
+
+    /**
+     * The person knows better when their plan can be used again.
+     */
+    public function resumeAi(AiProvider $ai): void
+    {
+        AiPause::query()->where('ai_provider', $ai)->delete();
+    }
+
+    /**
+     * Every task shares the plan, so all those for this AI wait with this one,
+     * which goes first when it resumes. A limit is not a failure of the task
+     * and does not use up its attempts.
+     */
+    private function waitForLimit(HelperTask $task, AiProvider $ai, ?int $resumesIn): bool
+    {
+        return DB::transaction(function () use ($task, $ai, $resumesIn): bool {
+            if (! $this->move($task, HelperTaskState::Queued, ['error_code' => 'ai_limit', 'max_attempts' => $task->max_attempts + 1])) {
+                return false;
+            }
+
+            AiPause::query()->updateOrCreate(['ai_provider' => $ai], [
+                'resumes_at' => now()->addSeconds($resumesIn ?? 60 * (int) config('helper.limit_retry_minutes')),
+                'is_guess' => $resumesIn === null,
+            ]);
+
+            return true;
+        });
     }
 
     public function canRetry(HelperTask $task): bool

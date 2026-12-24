@@ -17,6 +17,10 @@ export type TaskAi = {
     waits_for_ai: boolean;
     /** Ready to do the task instead, if the person wants. */
     other_ai: AiName | null;
+    /** When it goes on, after the plan reached its limit. */
+    resumes_at: string | null;
+    /** Nobody knows when the limit resets. It is only the next try. */
+    resume_is_guess: boolean;
 };
 
 export function aiLabel(name: AiName): string {
