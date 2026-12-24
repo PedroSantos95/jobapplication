@@ -5,6 +5,7 @@ use App\Http\Controllers\ApplicationBatchController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\ApplicationEmailController;
 use App\Http\Controllers\ApplicationFileController;
+use App\Http\Controllers\ApplicationKitController;
 use App\Http\Controllers\ApplicationStatusController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
@@ -106,6 +107,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/', 'send')->middleware('throttle:20,1,application-email')->name('send');
         Route::post('outcome', 'settle')->name('settle');
     });
+    Route::prefix('applications/{application}/kit')->whereNumber('application')->name('applications.')->controller(ApplicationKitController::class)->group(function () {
+        Route::get('/', 'show')->name('kit');
+        Route::put('link', 'updateLink')->name('kit-link');
+    });
     Route::get('applications/{application}/versions/{version}/{document}', [ApplicationFileController::class, 'show'])
         ->whereNumber(['application', 'version'])->middleware('throttle:60,1,application-files')->name('applications.file');
     Route::get('career-profile', [CareerProfileController::class, 'show'])->name('career-profile.show');
@@ -161,6 +166,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::prefix('settings/answers')->name('saved-answers.')->controller(SavedAnswerController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::put('{answer}', 'update')->whereNumber('answer')->name('update');
         Route::delete('{answer}', 'destroy')->whereNumber('answer')->name('destroy');
     });
 });

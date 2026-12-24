@@ -30,10 +30,10 @@ export type Found = { values: string[]; source: Source };
  * question, so the person answers it.
  */
 export function answerFor(field: Field, known: Known): Found | null {
-    const from = (answers: Answer[]) =>
+    const from = (answers: Answer[], as: Kind = field.kind) =>
         answers.find(
             ({ question, kind }) =>
-                kind === field.kind &&
+                kind === as &&
                 normalized(question) === normalized(field.question),
         )?.values;
     const given = from(known.answers);
@@ -42,10 +42,18 @@ export function answerFor(field: Field, known: Known): Found | null {
         return { values: given, source: given.length ? 'answered' : 'blank' };
     }
 
+    // What the person wrote by hand is text, whatever the form asks for. It
+    // never ticks a box, and options need exactly the same words.
+    const written =
+        field.kind === 'number' || field.kind === 'choice'
+            ? from(known.saved_answers, 'text')
+            : undefined;
+
     for (const [source, values] of [
         ['profile', fromContact(field, known)],
         ['preferences', fromPreferences(field, known.preferences)],
         ['saved', from(known.saved_answers)],
+        ['saved', written],
     ] as const) {
         if (values && values.length > 0 && fits(field, values)) {
             return { values, source };

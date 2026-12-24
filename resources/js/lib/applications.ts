@@ -120,6 +120,8 @@ export function dayLabel(state: string): string {
 export type Application = ApplicationSummary & {
     job_posting_id: number | null;
     job_url: string | null;
+    /** Where to apply. Null when there is no link that is safe to open. */
+    form_url: string | null;
     job_description: string;
     language: DraftLanguage;
     /** False once it was sent. */

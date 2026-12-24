@@ -4,7 +4,6 @@ namespace App\Actions;
 
 use App\Enums\ApplicationEventSource;
 use App\Enums\ApplicationState;
-use App\Enums\CareerFactKind;
 use App\Enums\FormQuestionKind;
 use App\Enums\JobSource;
 use App\Enums\LinkedInOutcome;
@@ -16,16 +15,14 @@ use App\Exceptions\SubmissionRefused;
 use App\HelperTasks\ApplyOnLinkedIn;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\Application;
-use App\Models\ApplicationDraft;
 use App\Models\ApplicationFile;
-use App\Models\CareerProfile;
 use App\Models\HelperTask;
 use App\Models\LinkedInAccount;
 use App\Models\LinkedInSubmission;
 use App\Models\SavedAnswer;
+use App\Support\FormFacts;
 use App\Support\LinkedInIntegration;
 use App\Support\LinkedInLimits;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -306,7 +303,7 @@ class SubmitOnLinkedIn
             // permit() checks it again, with the form as it is then.
             'submit' => $submission->confirmed_hash !== null || LinkedInAccount::current()->send_without_review,
             'files' => array_map(fn (ApplicationFile $file) => ['name' => $file->name, 'content' => $file->body], $files),
-            ...$this->facts($draft),
+            ...FormFacts::of($draft),
             'answers' => $submission->answers ?? [],
             'saved_answers' => SavedAnswer::query()->get()
                 ->map(fn (SavedAnswer $answer) => $answer->only(['question', 'kind', 'values']))->all(),
@@ -319,24 +316,6 @@ class SubmitOnLinkedIn
             'questions' => null,
             'form' => null,
         ])->save();
-    }
-
-    /**
-     * What may be written in a form without asking. The contacts are those of
-     * the approved CV, and the rest is confirmed in the profile.
-     *
-     * @return array<string, mixed>
-     */
-    private function facts(ApplicationDraft $draft): array
-    {
-        $profile = CareerProfile::current()->confirmedData();
-        $only = fn (?array $from, array $fields) => array_map(fn (string $field) => $from[$field] ?? null, array_combine($fields, $fields));
-
-        return [
-            'contact' => $only($draft->content['cv']['contact'], ['name', 'email', 'phone', 'location']),
-            'links' => array_map(fn (array $link) => Arr::only($link, ['label', 'url']), $profile['links']),
-            CareerFactKind::Preferences->value => $only($profile['preferences'], ['salary_amount', 'salary_period', 'notice_period_days', 'right_to_work_eu']),
-        ];
     }
 
     /** The number of a LinkedIn job with a form of its own, or null. */

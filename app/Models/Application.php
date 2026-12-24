@@ -7,6 +7,7 @@ use App\Enums\ApplicationState;
 use App\Enums\DraftLanguage;
 use App\Enums\HelperTaskState;
 use App\Exceptions\ApplicationRefused;
+use App\Support\JobLink;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $job_company
  * @property string|null $job_url
  * @property string $job_description Untrusted plain text, as in JobPosting.
+ * @property string|null $form_url Where to apply, when the person gave another link. Read it with formLink().
  * @property CarbonImmutable $created_at
  * @property-read HelperTask|null $helperTask
  * @property-read JobPosting|null $jobPosting
@@ -35,7 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read ApplicationApproval|null $approval Changed and checked only by ApplicationApprovals.
  */
 #[Fillable([
-    'job_posting_id', 'helper_task_id', 'language', 'job_title', 'job_company', 'job_url', 'job_description',
+    'job_posting_id', 'helper_task_id', 'language', 'job_title', 'job_company', 'job_url', 'job_description', 'form_url',
 ])]
 class Application extends UserOwnedModel
 {
@@ -140,6 +142,17 @@ class Application extends UserOwnedModel
     public function helperTask(): BelongsTo
     {
         return $this->belongsTo(HelperTask::class);
+    }
+
+    /**
+     * The page to apply on: the one the person gave, or the one of the advert.
+     * Null when there is none that is safe to open.
+     */
+    public function formLink(): ?JobLink
+    {
+        $url = $this->form_url ?? $this->job_url;
+
+        return $url === null ? null : JobLink::parse($url);
     }
 
     /**

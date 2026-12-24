@@ -26,13 +26,7 @@ class EmailMessage
 
     public static function text(ApplicationDraft $draft): string
     {
-        $email = $draft->content['email'];
-        $paragraphs = array_map(
-            fn (array $sentences) => implode(' ', array_column($sentences, 'text')),
-            $email['paragraphs'],
-        );
-
-        return implode("\n\n", [$email['greeting'], ...$paragraphs, "{$email['closing']}\n{$email['signature']}"]);
+        return $draft->messageText('email');
     }
 
     /**

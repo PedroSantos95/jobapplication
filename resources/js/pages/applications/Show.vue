@@ -4,6 +4,8 @@ import {
     Briefcase,
     CircleAlert,
     CircleCheck,
+    ClipboardList,
+    ExternalLink,
     ListChecks,
     Lock,
     Pencil,
@@ -56,6 +58,7 @@ import {
     again,
     email as emailPage,
     index,
+    kit,
     restore,
     show,
 } from '@/routes/applications';
@@ -137,6 +140,11 @@ function focusHistory(): void {
     page.value?.querySelector<HTMLElement>('#history')?.focus();
 }
 
+/** The link itself opens the tab, and this one shows what to copy. */
+function openKit(): void {
+    router.visit(kit(props.application.id, { query: { opened: 1 } }));
+}
+
 function restoreShown(): void {
     router.post(
         restore(props.application.id).url,
@@ -201,6 +209,27 @@ watch(
                 </Link>
             </Button>
             <Button
+                v-if="approval && !editing"
+                :variant="can_email ? 'outline' : 'default'"
+                as-child
+            >
+                <a
+                    v-if="application.form_url"
+                    :href="application.form_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-test="open-form"
+                    @click="openKit"
+                >
+                    <ExternalLink />
+                    {{ t('kit.open') }}
+                </a>
+                <Link v-else :href="kit(application.id)" data-test="open-form">
+                    <ClipboardList />
+                    {{ t('kit.open') }}
+                </Link>
+            </Button>
+            <Button
                 v-if="
                     draft &&
                     isLatest &&
@@ -208,7 +237,7 @@ watch(
                     !editing &&
                     !deciding
                 "
-                :variant="can_email && approval ? 'outline' : 'default'"
+                :variant="approval ? 'outline' : 'default'"
                 data-test="edit"
                 @click="setEditing(true)"
             >

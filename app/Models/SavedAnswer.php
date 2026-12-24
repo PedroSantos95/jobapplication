@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property string $question_key
  * @property FormQuestionKind $kind
- * @property string $question As the form had it. Untrusted text.
+ * @property string $question As the form had it, or as the person wrote it. Untrusted text.
  * @property list<string> $values
  * @property Carbon $updated_at
  */
@@ -32,6 +32,18 @@ class SavedAnswer extends UserOwnedModel
             ['question_key' => self::key($question, $kind)],
             ['kind' => $kind, 'question' => $question, 'values' => $values],
         );
+    }
+
+    /**
+     * As the pages show them, the last changed first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function listed(): array
+    {
+        return array_values(self::query()->latest('updated_at')->latest('id')->get()
+            ->map(fn (self $answer) => $answer->only(['id', 'question', 'kind', 'values', 'updated_at']))
+            ->all());
     }
 
     /**

@@ -37,6 +37,22 @@ class ApplicationDraft extends UserOwnedModel
     }
 
     /**
+     * The letter or the email as plain text.
+     *
+     * @param  'letter'|'email'  $part
+     */
+    public function messageText(string $part): string
+    {
+        $message = $this->content[$part];
+        $paragraphs = array_map(
+            fn (array $sentences) => implode(' ', array_column($sentences, 'text')),
+            $message['paragraphs'],
+        );
+
+        return implode("\n\n", [$message['greeting'], ...$paragraphs, "{$message['closing']}\n{$message['signature']}"]);
+    }
+
+    /**
      * Changes when anything the company would read changes. The order of the
      * keys does not count, because a database may not keep it.
      */

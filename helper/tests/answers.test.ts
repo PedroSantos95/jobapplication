@@ -133,6 +133,37 @@ await test('an answer is used only for the same question, while it still fits', 
     );
 });
 
+await test('an answer written by hand serves any kind it fits, but never ticks a box', () => {
+    const more = (question: string, value: string) => ({
+        saved_answers: [{ question, kind: 'text' as const, values: [value] }],
+    });
+
+    for (const [asked, value, values] of [
+        [field('Anos de PHP', { kind: 'number' }), '5', ['5']],
+        [field('Anos de PHP', { kind: 'number' }), 'cinco', null],
+        [choice('Tem carta de condução?', ['Sim', 'Não']), 'Sim', ['Sim']],
+        [choice('Tem carta de condução?', ['Sim', 'Não']), 'Claro', null],
+        [field('Aceito os termos', { kind: 'agreement' }), 'yes', null],
+    ] as [Field, string, string[] | null][]) {
+        assert.deepEqual(
+            valuesOf(asked, more(asked.question, value)),
+            values,
+            asked.question,
+        );
+    }
+
+    // One given to the same kind of question comes first.
+    assert.deepEqual(
+        valuesOf(field('Anos de PHP', { kind: 'number' }), {
+            saved_answers: [
+                { question: 'Anos de PHP', kind: 'text', values: ['5'] },
+                { question: 'Anos de PHP', kind: 'number', values: ['6'] },
+            ],
+        }),
+        ['6'],
+    );
+});
+
 await test('the answer for this application comes before the profile', () => {
     const answers = [
         { question: 'Email', kind: 'text' as const, values: ['a@example.com'] },

@@ -95,6 +95,7 @@ class ApplicationController extends Controller
                     ? ApplicationState::InReview
                     : $application->state,
                 'editable' => $application->state->isEditable(),
+                'form_url' => $application->formLink()?->url(),
                 ...$this->tracking($application),
             ],
             // Only while going through a batch.
