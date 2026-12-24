@@ -50,14 +50,30 @@ export type JobSummary = Place & {
     added_at: string;
     /** Since when its source no longer has it. */
     closed_at: string | null;
+    expired: boolean;
+    /** Open for so long that it may not be real any more. */
+    old: boolean;
+};
+
+/** One of the adverts of the same job. */
+export type JobSourceLink = {
+    id: number;
+    source: JobSource;
+    url: string | null;
 };
 
 /** A job in the list, with how well it fits. */
-export type ListedJob = JobSummary & {
-    fit: FitSummary | null;
-    /** The newest request, while it has no answer. */
-    fit_task: Pick<HelperTask, 'state' | 'error_code' | 'ai_provider'> | null;
-};
+export type ListedJob = JobSummary &
+    Salary & {
+        /** Every advert of this job, also the one shown. */
+        sources: JobSourceLink[];
+        fit: FitSummary | null;
+        /** The newest request, while it has no answer. */
+        fit_task: Pick<
+            HelperTask,
+            'state' | 'error_code' | 'ai_provider'
+        > | null;
+    };
 
 export type Job = JobSummary &
     Salary & {
@@ -68,11 +84,101 @@ export type Job = JobSummary &
         published_at: string | null;
         expires_at: string | null;
         archived_at: string | null;
+        /** The other adverts of the same job. */
+        same: (JobSourceLink & {
+            title: string;
+            company: string;
+            closed_at: string | null;
+        })[];
+        /** Whether the person said it is not the same as others. */
+        separated: boolean;
     };
 
-/** Whether everybody shares the jobs of a source. */
-export const isShared = (source: JobSource): boolean =>
-    !['link', 'text', 'linkedin'].includes(source);
+/** As in the address of the list. What is not set is not there. */
+export type JobFilters = {
+    q?: string;
+    exclude?: string;
+    location?: string;
+    work_mode?: WorkMode[];
+    source?: JobSource[];
+    posted_within?: 'day' | 'week' | 'month';
+    salary?: number;
+    unknown_salary?: 1;
+    score?: number;
+    applied?: 0 | 1;
+    closed?: 1;
+};
+
+export type SavedSearch = { id: number; name: string; filters: JobFilters };
+
+/** The filters as the fields of a form have them. */
+export type FilterFields = {
+    q: string;
+    exclude: string;
+    location: string;
+    work_mode: WorkMode[];
+    source: JobSource[];
+    posted_within: string;
+    salary: string;
+    unknown_salary: boolean;
+    score: string;
+    applied: string;
+    closed: boolean;
+};
+
+export function toFields(filters: JobFilters): FilterFields {
+    return {
+        q: filters.q ?? '',
+        exclude: filters.exclude ?? '',
+        location: filters.location ?? '',
+        work_mode: [...(filters.work_mode ?? [])],
+        source: [...(filters.source ?? [])],
+        posted_within: filters.posted_within ?? '',
+        salary: filters.salary?.toString() ?? '',
+        unknown_salary: filters.unknown_salary === 1,
+        score: filters.score?.toString() ?? '',
+        applied: filters.applied?.toString() ?? '',
+        closed: filters.closed === 1,
+    };
+}
+
+/** Only what is filled in, for the address. The server checks it. */
+export function toQuery(
+    fields: FilterFields,
+): Record<string, string | number | string[]> {
+    const salary = String(fields.salary).trim();
+    const query = {
+        q: fields.q.trim(),
+        exclude: fields.exclude.trim(),
+        location: fields.location.trim(),
+        work_mode: fields.work_mode,
+        source: fields.source,
+        posted_within: fields.posted_within,
+        salary,
+        unknown_salary: salary !== '' && fields.unknown_salary ? 1 : '',
+        score: fields.score,
+        applied: fields.applied,
+        closed: fields.closed ? 1 : '',
+    };
+
+    return Object.fromEntries(
+        Object.entries(query).filter(([, value]) =>
+            Array.isArray(value) ? value.length > 0 : value !== '',
+        ),
+    );
+}
+
+/** How many filters are set besides the words to look for. */
+export function countFilters(filters: JobFilters): number {
+    return Object.keys(filters).filter(
+        (name) => name !== 'q' && name !== 'unknown_salary',
+    ).length;
+}
+
+/** The server always writes the same filters in the same way. */
+export function isSameSearch(one: JobFilters, other: JobFilters): boolean {
+    return JSON.stringify(one) === JSON.stringify(other);
+}
 
 export const workModes = (['remote', 'hybrid', 'on_site'] as const).map(
     (value) => ({ value, label: t(`jobs.work_mode.${value}`) }),

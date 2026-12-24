@@ -5,6 +5,8 @@ namespace App\Actions;
 use App\Enums\JobFeedProblem;
 use App\JobFeeds\JobFeedRead;
 use App\Models\JobFeed;
+use App\Models\User;
+use App\Support\CurrentUser;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,7 +28,7 @@ class ImportJobFeed
     /** Saved together, so other requests can write in between. */
     private const int CHUNK = 100;
 
-    public function __construct(private SaveJobPosting $jobs) {}
+    public function __construct(private SaveJobPosting $jobs, private MergeJobs $merge, private CurrentUser $currentUser) {}
 
     /**
      * Run the feed if its time has come. False when it has not, or when it is
@@ -84,6 +86,20 @@ class ImportJobFeed
             'failures' => $failures,
             'next_run_at' => now()->addSeconds($wait),
         ])->save();
+
+        if ($read->jobs !== []) {
+            rescue(fn () => $this->compareWithOwnJobs());
+        }
+    }
+
+    /**
+     * A person may already have some of these jobs from another place.
+     */
+    private function compareWithOwnJobs(): void
+    {
+        foreach (User::query()->lazyById() as $user) {
+            $this->currentUser->run($user, fn () => $this->merge->placeOwn());
+        }
     }
 
     /**

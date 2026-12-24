@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    countFilters,
     formatPlace,
     formatSalary,
+    isSameSearch,
     siteOf,
+    toFields,
+    toQuery,
 } from '../../resources/js/lib/jobs.ts';
 
 const salary = (salary_min, salary_max, more = {}) =>
@@ -48,4 +52,42 @@ await test('a link is shown by its site', () => {
         siteOf('https://www.empresa.example/vagas/1?a=b'),
         'empresa.example',
     );
+});
+
+await test('filters go to the address and back without the empty ones', () => {
+    const filters = {
+        q: 'laravel',
+        work_mode: ['remote'],
+        salary: 30000,
+        unknown_salary: 1,
+        applied: 0,
+        closed: 1,
+    };
+    assert.deepEqual(toQuery(toFields({})), {});
+    assert.deepEqual(toQuery(toFields(filters)), {
+        q: 'laravel',
+        work_mode: ['remote'],
+        salary: '30000',
+        unknown_salary: 1,
+        applied: '0',
+        closed: 1,
+    });
+    // Without a salary there is nothing to add the unknown ones to.
+    assert.deepEqual(
+        toQuery({ ...toFields({}), q: '  ', unknown_salary: true }),
+        {},
+    );
+});
+
+await test('the words and the unknown salaries do not count as filters', () => {
+    assert.equal(countFilters({ q: 'php' }), 0);
+    assert.equal(
+        countFilters({ q: 'php', salary: 1, unknown_salary: 1, closed: 1 }),
+        2,
+    );
+});
+
+await test('a saved search is recognized by its filters', () => {
+    assert.ok(isSameSearch({ q: 'php' }, { q: 'php' }));
+    assert.ok(!isSameSearch({ q: 'php' }, { q: 'php', closed: 1 }));
 });

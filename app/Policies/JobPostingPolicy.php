@@ -19,4 +19,10 @@ class JobPostingPolicy extends UserOwnedPolicy
     {
         return $this->view($user, $record);
     }
+
+    /** Only changes what this person sees. */
+    public function separate(User $user, UserOwnedModel $record): Response
+    {
+        return $this->view($user, $record);
+    }
 }

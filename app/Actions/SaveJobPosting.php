@@ -26,6 +26,11 @@ use Illuminate\Validation\ValidationException;
  */
 class SaveJobPosting
 {
+    /** A change to any of these may show that it is the same as another. */
+    private const array COMPARED = ['title', 'company', 'normalized_url', 'location', 'country', 'work_mode', 'description'];
+
+    public function __construct(private MergeJobs $merge) {}
+
     /**
      * Save a job for the current person. A job they already have, by its ID at
      * the source or by its link, is returned as it is, archived or not:
@@ -59,6 +64,7 @@ class SaveJobPosting
         // What one person's import finds never changes a job of everybody.
         if (! $job->wasRecentlyCreated && ! $job->isShared()) {
             $job->update($this->news($data));
+            $this->place($job);
         }
 
         return $job;
@@ -78,7 +84,12 @@ class SaveJobPosting
         }
 
         try {
-            return DB::transaction(fn () => JobPosting::create($values));
+            return DB::transaction(function () use ($values): JobPosting {
+                $job = JobPosting::create($values);
+                $this->place($job);
+
+                return $job;
+            });
         } catch (UniqueConstraintViolationException $exception) {
             // Added by another request in the meantime.
             return $this->find($source, $values['external_id'], $link) ?? throw $exception;
@@ -105,8 +116,17 @@ class SaveJobPosting
             ...$this->values($feed->source, $data, $link),
             'closed_at' => null,
         ])->save();
+        $this->place($job);
 
         return $job;
+    }
+
+    private function place(JobPosting $job): void
+    {
+        if ($job->wasRecentlyCreated || $job->wasChanged(self::COMPARED)) {
+            // A copy, so `$job` still says what the save did.
+            $this->merge->place(clone $job);
+        }
     }
 
     /**

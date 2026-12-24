@@ -9,6 +9,8 @@ use App\Enums\HelperTaskState;
 use App\Exceptions\ApplicationRefused;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -36,6 +38,23 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class Application extends UserOwnedModel
 {
     protected $attributes = ['state' => ApplicationState::Draft->value];
+
+    /**
+     * Those that reached the company, also when the person gave up later.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function applied(Builder $query): void
+    {
+        $sent = [ApplicationState::Sent, ApplicationState::Replied, ApplicationState::Interview, ApplicationState::Offer, ApplicationState::Rejected];
+
+        $query->where(fn (Builder $query) => $query
+            ->whereIn('state', $sent)
+            ->orWhere(fn (Builder $query) => $query
+                ->where('state', ApplicationState::Withdrawn)
+                ->whereHas('events', fn (Builder $events) => $events->where('to_state', ApplicationState::Withdrawn)->whereIn('from_state', $sent))));
+    }
 
     /**
      * @return HasMany<ApplicationDraft, $this>

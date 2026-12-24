@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Support\SameJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -36,11 +37,38 @@ class JobFeedMigrationTest extends TestCase
         $this->assertSame([], DB::select('pragma foreign_key_check'));
     }
 
+    public function test_jobs_that_were_already_here_can_be_searched_and_compared(): void
+    {
+        config(['database.connections.apart' => [...config('database.connections.sqlite'), 'database' => ':memory:']]);
+        DB::setDefaultConnection('apart');
+        $this->artisan('migrate', ['--database' => 'apart'])->assertSuccessful();
+        $migration = require database_path('migrations/2026_12_24_200000_search_and_group_jobs.php');
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('job_postings', 'search_text'));
+
+        $user = DB::table('users')->insertGetId(['name' => 'Ana', 'email' => 'ana@example.com', 'password' => 'x']);
+        $job = [
+            'user_id' => $user, 'source' => 'text', 'title' => 'Técnica de Programação', 'company' => 'Empresa, Lda.', 'location' => 'Évora', 'country' => 'PT',
+            'description' => 'Olá', 'salary_min' => 1000, 'salary_currency' => 'EUR', 'salary_period' => 'month',
+        ];
+        DB::table('job_postings')->insert([$job, ['title' => 'Outra'] + $job]);
+        $migration->up();
+
+        $row = DB::table('job_postings')->orderBy('id')->first();
+        $this->assertSame(["tecnica de programacao\nempresa, lda.\nola", 14000.0, null], [$row->search_text, (float) $row->yearly_salary, $row->group_id]);
+        $this->assertStringContainsString('evora', $row->search_place);
+        $this->assertStringContainsString('portugal', $row->search_place);
+        $this->assertSame(SameJob::key('Empresa', 'Técnica de Programação'), $row->match_key);
+        $this->assertSame([], DB::select('pragma foreign_key_check'));
+    }
+
     public function test_jobs_archives_and_what_points_to_them_survive_both_ways(): void
     {
         config(['database.connections.apart' => [...config('database.connections.sqlite'), 'database' => ':memory:']]);
         DB::setDefaultConnection('apart');
         $this->artisan('migrate', ['--database' => 'apart'])->assertSuccessful();
+        // Its columns are in an index of a later one.
+        (require database_path('migrations/2026_12_24_200000_search_and_group_jobs.php'))->down();
         $migration = require database_path('migrations/2026_12_24_170000_share_jobs_from_feeds.php');
         $migration->down();
         $this->assertFalse(Schema::hasTable('job_archives'));

@@ -7,7 +7,6 @@ use App\Enums\WorkMode;
 use App\Models\JobPosting;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
-use Locale;
 
 /**
  * Compares the filled-in fields of a job with the preferences of the person,
@@ -25,7 +24,7 @@ class FitRules
     private const array PRESENCE = ['remote' => 0, 'hybrid' => 1, 'on_site' => 2];
 
     /** The most payments a year for one monthly salary in Portugal. */
-    private const int PAYMENTS = 14;
+    public const int PAYMENTS = 14;
 
     /**
      * @param  array<string, mixed>|null  $preferences  As in CareerProfile::confirmedData()
@@ -150,11 +149,7 @@ class FitRules
      */
     private static function places(JobPosting $job): array
     {
-        $country = $job->country === null ? [] : array_filter([
-            $job->country,
-            class_exists(Locale::class) ? Locale::getDisplayRegion("-{$job->country}", 'pt_PT') : null,
-            class_exists(Locale::class) ? Locale::getDisplayRegion("-{$job->country}", 'en') : null,
-        ]);
+        $country = PlaceNames::ofCountry($job->country);
         $places = preg_split('~[/;|]|\s(?:ou|or)\s~iu', (string) $job->location, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $places = $places === [] ? [''] : $places;
 

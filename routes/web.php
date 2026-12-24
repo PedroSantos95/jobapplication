@@ -18,6 +18,7 @@ use App\Http\Controllers\HelperTaskController;
 use App\Http\Controllers\JobPostingController;
 use App\Http\Controllers\LinkedInController;
 use App\Http\Controllers\LinkedInSearchController;
+use App\Http\Controllers\SavedJobSearchController;
 use App\Http\Middleware\EnsureAdministrator;
 use App\Http\Middleware\EnsureLinkedInIsOn;
 use Illuminate\Support\Facades\Auth;
@@ -45,6 +46,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('{job}', 'show')->whereNumber('job')->name('show');
         Route::patch('{job}/archive', 'archive')->whereNumber('job')->name('archive');
         Route::patch('{job}/restore', 'restore')->whereNumber('job')->name('restore');
+        Route::post('{job}/separation', 'separate')->whereNumber('job')->name('separate');
+        Route::delete('{job}/separation', 'unite')->whereNumber('job')->name('unite');
+    });
+    Route::prefix('jobs/searches')->name('job-searches.')->controller(SavedJobSearchController::class)->group(function () {
+        Route::post('/', 'store')->name('store');
+        Route::post('{search}/open', 'open')->whereNumber('search')->name('open');
+        Route::delete('{search}', 'destroy')->whereNumber('search')->name('destroy');
     });
     Route::prefix('jobs/companies')->name('companies.')->controller(CompanyController::class)->group(function () {
         Route::get('/', 'index')->name('index');

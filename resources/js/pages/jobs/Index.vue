@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { Briefcase, Building2, Gauge, Plus, Search } from '@lucide/vue';
+import {
+    Briefcase,
+    Building2,
+    ExternalLink,
+    Gauge,
+    Plus,
+    Search,
+} from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import OptionSelect from '@/components/career-profile/OptionSelect.vue';
 import EmptyPage from '@/components/EmptyPage.vue';
@@ -8,6 +15,8 @@ import AssessDialog from '@/components/fit/AssessDialog.vue';
 import FitBadge from '@/components/fit/FitBadge.vue';
 import Heading from '@/components/Heading.vue';
 import JobDialog from '@/components/jobs/JobDialog.vue';
+import JobFilterForm from '@/components/jobs/JobFilterForm.vue';
+import SavedSearches from '@/components/jobs/SavedSearches.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -19,8 +28,8 @@ import type { Readiness } from '@/lib/applications';
 import { dayOf, formatDay } from '@/lib/dates';
 import { isActive } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
-import { formatPlace, isShared } from '@/lib/jobs';
-import type { ListedJob } from '@/lib/jobs';
+import { formatPlace, formatSalary } from '@/lib/jobs';
+import type { JobFilters, JobSource, ListedJob, SavedSearch } from '@/lib/jobs';
 import { index as companies } from '@/routes/companies';
 import { index, show } from '@/routes/jobs';
 import { index as linkedInSearches } from '@/routes/linkedin-searches';
@@ -30,6 +39,15 @@ const props = defineProps<{
     archived: boolean;
     archivedCount: number;
     sort: 'newest' | 'fit';
+    filters: JobFilters;
+    pagination: { total: number; page: number; pages: number };
+    /** Whether there is any job, without filters. */
+    hasJobs: boolean;
+    /** Those the person has jobs from. */
+    sources: JobSource[];
+    searches: SavedSearch[];
+    /** How many are new in each saved search. It comes after the page. */
+    newJobs?: Record<number, number>;
     /** How many jobs can be assessed at once. */
     maxAssessed: number;
     readiness: Readiness;
@@ -42,6 +60,7 @@ defineOptions({
     },
 });
 
+const filtered = computed(() => Object.keys(props.filters).length > 0);
 const adding = ref(false);
 const assessing = ref(false);
 const selected = ref<number[]>([]);
@@ -55,13 +74,29 @@ const sort = computed({
     set: (value) => router.get(listUrl(props.archived, value)),
 });
 
-function listUrl(archived: boolean, order: string = props.sort): string {
+/** Another list goes back to the first page. */
+function listUrl(
+    archived: boolean,
+    order: string = props.sort,
+    page: number = 1,
+    filters: object = props.filters,
+): string {
     return index({
         query: {
+            ...filters,
             archived: archived ? 1 : undefined,
             sort: order === 'fit' ? order : undefined,
+            page: page > 1 ? page : undefined,
         },
     }).url;
+}
+
+function search(filters: object): void {
+    router.get(
+        listUrl(props.archived, props.sort, 1, filters),
+        {},
+        { preserveState: true, onSuccess: () => (selected.value = []) },
+    );
 }
 
 function select(id: number, now: boolean): void {
@@ -70,9 +105,13 @@ function select(id: number, now: boolean): void {
         : selected.value.filter((other) => other !== id);
 }
 
+const hasPage = (step: number) =>
+    props.pagination.page + step >= 1 &&
+    props.pagination.page + step <= props.pagination.pages;
+
 const isWaiting = (job: ListedJob) =>
     job.fit_task !== null && isActive(job.fit_task);
-const poll = usePoll(4000, {}, { autoStart: false });
+const poll = usePoll(4000, { only: ['jobs'] }, { autoStart: false });
 watch(
     () => props.jobs.some(isWaiting),
     (now) => (now ? poll.start() : poll.stop()),
@@ -83,12 +122,16 @@ function summary(job: ListedJob): string {
     return [
         formatPlace(job),
         job.work_mode && t(`jobs.work_mode.${job.work_mode}`),
-        isShared(job.source) && t(`jobs.source.${job.source}`),
+        formatSalary(job),
         t('jobs.added_on', { day: formatDay(dayOf(job.added_at)) }),
     ]
         .filter(Boolean)
         .join(' · ');
 }
+
+/** The other sites that have it, or the only one. */
+const linked = (job: ListedJob) =>
+    job.sources.filter((source) => source.url !== null);
 </script>
 
 <template>
@@ -104,7 +147,7 @@ function summary(job: ListedJob): string {
     />
 
     <EmptyPage
-        v-if="jobs.length === 0 && !archived && archivedCount === 0"
+        v-if="!hasJobs"
         :title="t('nav.jobs')"
         :empty-title="t('jobs.empty_title')"
         :empty-description="t('jobs.empty_description')"
@@ -192,6 +235,19 @@ function summary(job: ListedJob): string {
             </Button>
         </nav>
 
+        <SavedSearches
+            :searches="searches"
+            :filters="filters"
+            :counts="newJobs"
+        />
+
+        <JobFilterForm
+            :filters="filters"
+            :sources="sources"
+            :archived="archived"
+            @search="search"
+        />
+
         <div
             v-if="jobs.length > 0"
             class="mb-4 flex flex-wrap items-end justify-between gap-4"
@@ -212,6 +268,17 @@ function summary(job: ListedJob): string {
                 {{ t('jobs.fit.select_hint') }}
             </p>
         </div>
+        <p
+            v-if="jobs.length > 0"
+            class="mb-2 text-sm text-muted-foreground"
+            data-test="total"
+        >
+            {{
+                pagination.total === 1
+                    ? t('jobs.found_one')
+                    : t('jobs.found', { count: pagination.total })
+            }}
+        </p>
 
         <ul v-if="jobs.length > 0" class="divide-y rounded-xl border">
             <li
@@ -236,18 +303,44 @@ function summary(job: ListedJob): string {
                 <div class="min-w-0 flex-1">
                     <Link
                         :href="show(job.id)"
-                        class="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
+                        class="mr-2 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
                         >{{ job.title }}</Link
                     >
-                    <Badge
-                        v-if="job.closed_at"
-                        variant="secondary"
-                        class="ml-2"
-                        >{{ t('jobs.closed') }}</Badge
-                    >
+                    <Badge v-if="job.closed_at" variant="secondary">{{
+                        t('jobs.closed')
+                    }}</Badge>
+                    <Badge v-else-if="job.expired" variant="secondary">{{
+                        t('jobs.expired')
+                    }}</Badge>
+                    <Badge v-else-if="job.old" variant="outline">{{
+                        t('jobs.old')
+                    }}</Badge>
                     <p class="text-sm">{{ job.company }}</p>
                     <p class="mt-1 text-sm text-muted-foreground">
                         {{ summary(job) }}
+                    </p>
+                    <p
+                        class="mt-1 flex flex-wrap gap-x-3 text-sm"
+                        data-test="sources"
+                    >
+                        <!-- Above the link that covers the row. -->
+                        <a
+                            v-for="source in linked(job)"
+                            :key="source.id"
+                            :href="source.url ?? undefined"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="relative z-10 inline-flex items-center gap-1 py-1 underline-offset-4 hover:underline"
+                            :aria-label="
+                                t('jobs.open_source', {
+                                    title: job.title,
+                                    source: t(`jobs.source.${source.source}`),
+                                })
+                            "
+                        >
+                            {{ t(`jobs.source.${source.source}`) }}
+                            <ExternalLink class="size-3" aria-hidden="true" />
+                        </a>
                     </p>
                     <div
                         v-if="job.fit || job.fit_task"
@@ -272,18 +365,50 @@ function summary(job: ListedJob): string {
         <div v-else class="rounded-xl border p-8 text-center">
             <p class="font-medium">
                 {{
-                    archived
+                    archived && !filtered
                         ? t('jobs.empty_archived_title')
-                        : t('jobs.empty_title')
+                        : t('jobs.no_results_title')
                 }}
             </p>
             <p class="mt-1 text-sm text-muted-foreground">
                 {{
-                    archived
+                    archived && !filtered
                         ? t('jobs.empty_archived_description')
-                        : t('jobs.empty_description')
+                        : t('jobs.no_results_description')
                 }}
             </p>
         </div>
+
+        <nav
+            v-if="pagination.pages > 1"
+            class="mt-4 flex items-center justify-between gap-2"
+            :aria-label="t('jobs.pages')"
+        >
+            <Button
+                v-for="step in [-1, 1]"
+                :key="step"
+                variant="outline"
+                :class="step === 1 ? 'order-last' : ''"
+                :disabled="!hasPage(step)"
+                :as-child="hasPage(step)"
+            >
+                <Link
+                    v-if="hasPage(step)"
+                    :href="listUrl(archived, sort, pagination.page + step)"
+                    >{{
+                        step === 1 ? t('jobs.next') : t('jobs.previous')
+                    }}</Link
+                >
+                <template v-else>{{
+                    step === 1 ? t('jobs.next') : t('jobs.previous')
+                }}</template>
+            </Button>
+            <span class="text-sm text-muted-foreground">{{
+                t('jobs.page', {
+                    page: pagination.page,
+                    pages: pagination.pages,
+                })
+            }}</span>
+        </nav>
     </div>
 </template>

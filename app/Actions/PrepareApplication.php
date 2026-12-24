@@ -15,6 +15,7 @@ use App\Models\CareerProfile;
 use App\Models\Helper;
 use App\Models\HelperTask;
 use App\Models\JobPosting;
+use App\Support\JobGroups;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class PrepareApplication
         private HelperTaskQueue $queue,
         private ApplicationApprovals $approvals,
         private ApplicationStatus $status,
+        private JobGroups $groups,
     ) {}
 
     /**
@@ -47,7 +49,8 @@ class PrepareApplication
 
     /**
      * The application for a job. The first time it is created and the AI is
-     * asked to write it. After that it is returned as it is.
+     * asked to write it. After that it is returned as it is, also for the same
+     * job from another source.
      *
      * @param  AiProvider|null  $ai  The one to ask, or the default of the person
      *
@@ -55,8 +58,7 @@ class PrepareApplication
      */
     public function handle(JobPosting $job, DraftLanguage $language, ?AiProvider $ai = null): Application
     {
-        $find = fn () => Application::query()->where('job_posting_id', $job->id)->first();
-        $existing = $find();
+        $existing = $this->find($job);
 
         if ($existing !== null) {
             return $existing;
@@ -66,6 +68,14 @@ class PrepareApplication
 
         try {
             return DB::transaction(function () use ($job, $language, $ai): Application {
+                // One request at a time, so the same job from two sources gets one.
+                CareerProfile::query()->lockForUpdate()->findOrFail(CareerProfile::current()->id);
+                $existing = $this->find($job);
+
+                if ($existing !== null) {
+                    return $existing;
+                }
+
                 $application = Application::create([
                     'job_posting_id' => $job->id,
                     'language' => $language,
@@ -81,8 +91,21 @@ class PrepareApplication
             });
         } catch (UniqueConstraintViolationException $exception) {
             // Created by another request in the meantime.
-            return $find() ?? throw $exception;
+            return $this->find($job) ?? throw $exception;
         }
+    }
+
+    /**
+     * The application of the current person for this job. The one for this very
+     * advert comes first, if they had two before the jobs were joined.
+     */
+    public function find(JobPosting $job): ?Application
+    {
+        return Application::query()
+            ->whereIn('job_posting_id', $this->groups->of($job)->modelKeys())
+            ->orderByRaw('job_posting_id = ? desc', [$job->id])
+            ->orderBy('id')
+            ->first();
     }
 
     /**
