@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Ends the session of anyone whose email is not, or is no longer, on the
- * allow list, whatever way they signed in.
+ * allow list, or whose account is being deleted, whatever way they signed in.
  */
 class EnsureEmailIsAllowed
 {
@@ -23,7 +23,7 @@ class EnsureEmailIsAllowed
     {
         $user = $request->user();
 
-        if ($user === null || $this->allowedEmails->allows($user->email)) {
+        if ($user === null || (! $user->isBeingDeleted() && $this->allowedEmails->allows($user->email))) {
             return $next($request);
         }
 

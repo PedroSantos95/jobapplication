@@ -116,6 +116,20 @@ export class Browsers {
         });
     }
 
+    /**
+     * Delete every profile, and close the windows left for the person, which
+     * would hold theirs.
+     */
+    async forgetAll(): Promise<void> {
+        await this.closeLeft();
+        await rm(join(this.folder, 'browser'), {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+            retryDelay: 200,
+        });
+    }
+
     private profileFolder(profile: Profile): string {
         return join(this.folder, 'browser', profile);
     }

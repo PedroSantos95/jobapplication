@@ -10,6 +10,7 @@ import { Screenshots } from './browser/screenshots.ts';
 import { browserTasks } from './browser/tasks.ts';
 import { describeError, Events } from './events.ts';
 import { dataFolder, makePrivateFolder } from './folder.ts';
+import { forgetAccount } from './forget.ts';
 import { Host } from './host.ts';
 import { helperVersion } from './index.ts';
 import { WindowsLinkStore } from './link.ts';
@@ -86,12 +87,8 @@ export async function start(
             throw error;
         }
 
-        // Unless it was linked again meanwhile, in another window.
-        if ((await store.read())?.token === saved.token) {
-            await store.clear();
-        }
-
-        console.error(t('start.unlinked'));
+        const gone = await forgetAccount(store, saved, browser ?? null);
+        console.error(t(gone ? 'start.unlinked' : 'start.unlinked_left'));
 
         return 1;
     }

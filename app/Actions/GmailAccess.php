@@ -76,6 +76,23 @@ class GmailAccess
     }
 
     /**
+     * End the permission, and forget the tokens only once it is certain that
+     * Google ended it too. Otherwise it can be tried again.
+     */
+    public function end(): bool
+    {
+        $connection = $this->connection();
+
+        if ($connection?->refresh_token !== null && ! $this->gmail->revoke($connection->refresh_token)) {
+            return false;
+        }
+
+        $connection?->delete();
+
+        return true;
+    }
+
+    /**
      * A token that works now.
      *
      * @param  bool  $renew  Even if the one there is has not expired

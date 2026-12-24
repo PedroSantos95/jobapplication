@@ -2,13 +2,11 @@
 
 namespace App\Models;
 
-use Illuminate\Contracts\Filesystem\Filesystem;
+use App\Concerns\KeepsFile;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
-use RuntimeException;
 
 /**
  * A CV being turned into facts of the profile. A person has one at a time.
@@ -24,25 +22,9 @@ use RuntimeException;
 #[Fillable(['helper_task_id', 'file_path', 'file_name', 'read_at'])]
 class CareerImport extends UserOwnedModel
 {
-    protected static function booted(): void
-    {
-        parent::booted();
+    use KeepsFile;
 
-        static::deleted(fn (self $import) => $import->eraseFile());
-    }
-
-    /**
-     * Private: no address leads to it except the route that checks the owner.
-     */
-    public static function disk(): Filesystem
-    {
-        return Storage::disk('local');
-    }
-
-    public static function folder(int $userId): string
-    {
-        return "career-imports/{$userId}";
-    }
+    public const string FOLDER = 'career-imports';
 
     /**
      * @return BelongsTo<HelperTask, $this>
@@ -64,14 +46,6 @@ class CareerImport extends UserOwnedModel
     {
         $this->eraseFile();
         $this->update(['file_path' => null, 'file_name' => null]);
-    }
-
-    private function eraseFile(): void
-    {
-        // Never say a file is gone while it is still there.
-        if ($this->file_path !== null && ! self::disk()->delete($this->file_path) && self::disk()->exists($this->file_path)) {
-            throw new RuntimeException("The file of career import {$this->id} could not be deleted.");
-        }
     }
 
     /**

@@ -6,6 +6,7 @@ import type { Browsers } from './browser/browser.ts';
 import type { BrowserTools } from './browser/tasks.ts';
 import { writeDiagnostics } from './diagnostics.ts';
 import type { Events } from './events.ts';
+import { forgetAccount } from './forget.ts';
 import { helperVersion } from './index.ts';
 import type { Link, LinkStore } from './link.ts';
 import type { LinkedInReports } from './linkedin/reports.ts';
@@ -71,6 +72,9 @@ export class Host {
     private readonly stopping = new AbortController();
     private link: Link | null = null;
     private refusal: Refusal = null;
+
+    /** An ended link whose browser profiles could not be deleted yet. */
+    private left: Link | null = null;
     private worker: Worker | null = null;
     private status: WorkerStatus | null = null;
     private paused = false;
@@ -182,6 +186,11 @@ export class Host {
             return { ok: false, text: t('host.already_linked') };
         }
 
+        // Otherwise the next account would get the sessions of this one.
+        if (this.left !== null && !(await this.forget(this.left))) {
+            return { ok: false, text: t('start.unlinked_left') };
+        }
+
         const problem = await linkWithCode(this.options.store, server, () =>
             Promise.resolve(code),
         );
@@ -240,7 +249,7 @@ export class Host {
 
     /** Until the helper stops or the web app refuses it. */
     private async workFor(link: Link): Promise<void> {
-        const { store, providers, browser, events, timing } = this.options;
+        const { providers, browser, events, timing } = this.options;
         const ais = await Promise.all(
             providers.map(async (provider) => ({
                 provider,
@@ -270,24 +279,34 @@ export class Host {
                 this.refusal = 'forbidden';
             } else if (error instanceof UnlinkedError) {
                 this.refusal = 'unlinked';
-
-                // Unless it was linked again meanwhile, in a terminal.
-                if ((await store.read())?.token === link.token) {
-                    await store.clear();
-                }
-
+                await this.forget(link);
                 this.link = null;
             } else {
                 throw error;
             }
 
-            await events.add(t(`start.${this.refusal}`));
+            await events.add(this.refusalText(this.refusal));
         } finally {
             this.worker = null;
             this.status = null;
         }
 
         this.tell();
+    }
+
+    /** The link ended. Without the profiles gone, it is kept to try again. */
+    private async forget(link: Link): Promise<boolean> {
+        const { store, browser } = this.options;
+        const gone = await forgetAccount(store, link, browser);
+        this.left = gone ? null : link;
+
+        return gone;
+    }
+
+    private refusalText(refusal: NonNullable<Refusal>): string {
+        return t(
+            this.left === null ? `start.${refusal}` : 'start.unlinked_left',
+        );
     }
 
     private state(): HostState {
@@ -321,7 +340,7 @@ export class Host {
         switch (state) {
             case 'attention':
                 return this.refusal !== null
-                    ? t(`start.${this.refusal}`)
+                    ? this.refusalText(this.refusal)
                     : this.link === null
                       ? t('host.not_linked')
                       : this.status?.outdated

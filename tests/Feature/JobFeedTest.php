@@ -348,7 +348,7 @@ class JobFeedTest extends TestCase
             ->where('applicationId', null)->where('fit', null));
 
         // An account takes its own records with it, and never a shared job.
-        $this->user->delete();
+        $this->deleteAccount($this->user);
         $this->assertDatabaseCount('fit_assessments', 0);
         $this->assertDatabaseCount('job_postings', 2);
     }

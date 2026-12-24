@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\DeleteAccount;
+use App\Actions\ExportPersonalData;
 use App\Actions\ImportJobFeed;
 use App\Exceptions\UnreadableCv;
 use App\HelperTasks\HelperTaskQueue;
@@ -8,6 +10,7 @@ use App\Models\User;
 use App\Support\CurrentUser;
 use App\Support\CvReader;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Sleep;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -47,5 +50,20 @@ Artisan::command('jobs:import', function (ImportJobFeed $import) {
     }
 })->purpose('Bring the shared jobs up to date, when it is time to');
 
+Artisan::command('personal-data:export', function (ExportPersonalData $export) {
+    $export->work();
+})->purpose('Prepare the exports people asked for and delete the old ones');
+
+Artisan::command('accounts:finish-deleting', function (DeleteAccount $delete) {
+    $delete->finishAll();
+})->purpose('Finish deleting the accounts where something failed');
+
+Schedule::command('personal-data:export')->everyMinute()->withoutOverlapping(60);
+Schedule::command('accounts:finish-deleting')->everyTenMinutes()->withoutOverlapping(60);
+// The email of who asked is in them.
+Schedule::command('auth:clear-resets')->hourly();
+// Laravel leaves what expired, such as counts of attempts to sign in.
+Schedule::call(fn () => DB::table((string) config('cache.stores.database.table'))->where('expiration', '<', now()->timestamp)->delete())
+    ->name('delete-expired-cache')->hourly()->when(fn () => config('cache.default') === 'database');
 Schedule::command('helper-tasks:tidy')->everyMinute()->withoutOverlapping(10);
 Schedule::command('jobs:import')->everyMinute()->withoutOverlapping(JobFeed::MAX_MINUTES);

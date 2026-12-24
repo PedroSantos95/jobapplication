@@ -2,6 +2,7 @@
 
 - Read README.md for setup and current scope. Keep changes small and test the user-visible workflow.
 - Laravel owns permissions and data. Models that belong to a person extend `UserOwnedModel` and their policies extend `UserOwnedPolicy`. Do not filter by user by hand or lift the scope to reach someone else's records. Test reads and writes across users with `createTwoUsers()`. The README section "Personal data" has the steps.
+- Everything the app keeps about a person is in `PersonalData`, which the export and the deletion use. Add new records, tables and files there, never as an exception in `PersonalDataTest`. Files of a person are kept only through `KeepsFile`. Delete an account only through `DeleteAccount`, and never put a secret or its hash in the export. Try a deletion only on synthetic data, in a scratch database and scratch storage.
 - Only emails on the allow list may enter. Any new way to sign in, register or change an email checks `AllowedEmails`.
 - Google sign-in asks for name, email and profile only. Never add a Gmail scope to it. Connecting Gmail is apart and asks only for `gmail.send`: never for anything that reads mail.
 - Read or change the Gmail permission only through `GmailAccess`, and send from Gmail only through `SendApplicationEmail`. Never send again by itself, and treat an answer as "not sent" only when that is certain. Never log tokens, addresses or messages. Tests fake Google with `Http::fake()`.

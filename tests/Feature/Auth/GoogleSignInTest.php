@@ -170,7 +170,8 @@ class GoogleSignInTest extends TestCase
 
         $this->travel(4)->hours();
         $this->get(route('security.edit'))->assertRedirect(route('password.confirm'));
-        $this->delete(route('profile.destroy'))->assertRedirect(route('password.confirm'));
+        $this->get(route('account-deletion.show'))->assertRedirect(route('password.confirm'));
+        $this->delete(route('account-deletion.destroy'), ['confirmation' => 'ELIMINAR'])->assertRedirect(route('password.confirm'));
         $this->put(route('user-password.update'), ['password' => 'new-password', 'password_confirmation' => 'new-password'])
             ->assertRedirect(route('password.confirm'));
         $this->assertFalse(User::sole()->hasPassword());
@@ -190,7 +191,15 @@ class GoogleSignInTest extends TestCase
     {
         $this->comeBackAs('ana@example.com');
 
-        $this->delete(route('profile.destroy'))->assertRedirect(route('home'));
+        // Having signed in some time ago is not enough.
+        $this->travel(11)->minutes();
+        $this->delete(route('account-deletion.destroy'), ['confirmation' => 'ELIMINAR'])->assertRedirect(route('password.confirm'));
+        $this->assertDatabaseCount('users', 1);
+
+        $this->comeBackAs('ana@example.com');
+        $this->get(route('account-deletion.show'))->assertOk();
+        $this->delete(route('account-deletion.destroy'))->assertSessionHasErrors('confirmation');
+        $this->delete(route('account-deletion.destroy'), ['confirmation' => 'ELIMINAR'])->assertRedirect(route('login'));
 
         $this->assertGuest();
         $this->assertDatabaseCount('users', 0);

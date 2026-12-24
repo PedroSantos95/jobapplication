@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import type { Page } from 'playwright-core';
@@ -205,6 +207,22 @@ await test('the window closes with the helper', async (context) => {
     await stop();
 
     assert.equal(windows[0]!.isClosed, true);
+});
+
+await test('a removed computer closes the window and deletes its profile', async (context) => {
+    const { browsers, folder, run, windows } = await setUp(
+        context,
+        'greenhouse',
+    );
+    await run('/empresa/jobs/123');
+    await until(() => browsers.isLeftOpen('general'), 'the window to stay');
+    const profiles = join(folder, 'browser');
+    assert.equal(existsSync(profiles), true);
+
+    await browsers.forgetAll();
+
+    assert.equal(windows[0]!.isClosed, true);
+    assert.equal(existsSync(profiles), false);
 });
 
 await test('a window whose result was refused does not stay open', async (context) => {

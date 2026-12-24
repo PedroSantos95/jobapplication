@@ -3,6 +3,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     BriefcaseBusiness,
     ChevronRight,
+    FolderDown,
     ListTodo,
     Mail,
     MessageSquareText,
@@ -15,6 +16,7 @@ import Heading from '@/components/Heading.vue';
 import { t } from '@/lib/i18n';
 import { edit as admin } from '@/routes/admin/settings';
 import { show as gmail } from '@/routes/gmail';
+import { show as data } from '@/routes/data-exports';
 import { index as helperTasks } from '@/routes/helper-tasks';
 import { index as helpers } from '@/routes/helpers';
 import { show as linkedIn } from '@/routes/linkedin';
@@ -70,6 +72,12 @@ const entries = computed(() => [
         description: t('settings.account_description'),
         href: edit(),
         icon: UserRound,
+    },
+    {
+        title: t('data.title'),
+        description: t('settings.data_description'),
+        href: data(),
+        icon: FolderDown,
     },
     ...(page.props.auth.user.is_admin
         ? [

@@ -327,7 +327,7 @@ class FollowedCompanyTest extends TestCase
         $this->postJson(route('companies.look'), ['url' => 'https://jobs.lever.co/empresa-exemplo'])->assertUnauthorized();
 
         // An account takes what it follows with it, and leaves the jobs.
-        $this->user->delete();
+        $this->deleteAccount($this->user);
         $this->assertDatabaseCount('followed_companies', 0);
         $this->assertDatabaseCount('job_feeds', 1);
     }

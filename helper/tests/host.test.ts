@@ -38,6 +38,20 @@ const task: Task = {
     ai_provider: 'claude',
 };
 
+const TRACES = ['browser', 'screenshots', 'linkedin-reports.json'];
+
+/** What work for an account leaves on the computer. */
+function leaveTraces(folder: string): void {
+    for (const profile of ['linkedin', 'visitor', 'general']) {
+        mkdirSync(join(folder, 'browser', profile), { recursive: true });
+        writeFileSync(join(folder, 'browser', profile, 'Cookies'), 'x');
+    }
+
+    mkdirSync(join(folder, 'screenshots'));
+    writeFileSync(join(folder, 'screenshots', 'x.png'), 'x');
+    writeFileSync(join(folder, 'linkedin-reports.json'), '["warning"]');
+}
+
 async function startHost(
     context: TestContext,
     options: {
@@ -238,10 +252,16 @@ await test('a version that is too old asks for the update until it is there', as
 
 await test('a removed computer forgets the link and can be linked again', async (context) => {
     const host = await startHost(context);
+    leaveTraces(host.folder);
     host.app.answers['next'] = () => ({ status: 401 });
     await until(() => host.status()?.linked === false, 'the refusal');
     assert.equal(host.status()!.state, 'attention');
     assert.equal(host.store.link, null);
+    assert.match(host.status()!.text, /Apaguei/);
+
+    for (const name of TRACES) {
+        assert.equal(existsSync(join(host.folder, name)), false, name);
+    }
 
     host.app.answers['next'] = () => ({ status: 200, body: { task: null } });
     const answer = await host.ask({
@@ -250,6 +270,38 @@ await test('a removed computer forgets the link and can be linked again', async 
         code: 'ABCD-EFGH',
     });
     assert.equal(answer.ok, true);
+    await host.is('connected');
+});
+
+await test('a session that could not be deleted is never left for another account', async (context) => {
+    const forgetAll = context.mock.method(Browsers.prototype, 'forgetAll', () =>
+        Promise.reject(new Error('in use')),
+    );
+    const host = await startHost(context);
+    leaveTraces(host.folder);
+    host.app.answers['next'] = () => ({ status: 401 });
+    await until(() => host.status()?.linked === false, 'the refusal');
+    assert.match(host.status()!.text, /não consegui apagar/);
+    // Without it, the next start would not know that something is left.
+    assert.equal(host.store.link?.token, TOKEN);
+
+    host.app.answers['next'] = () => ({ status: 200, body: { task: null } });
+    host.app.answers['link'] = () => ({
+        status: 201,
+        body: { token: 'token-novo' },
+    });
+    const link = {
+        command: 'link',
+        server: host.app.address,
+        code: 'ABCD-EFGH',
+    } as const;
+    assert.equal((await host.ask(link)).ok, false);
+    assert.equal(host.app.of('link').length, 0);
+
+    forgetAll.mock.restore();
+    assert.equal((await host.ask(link)).ok, true);
+    assert.equal(host.store.link?.token, 'token-novo');
+    assert.equal(existsSync(join(host.folder, 'browser')), false);
     await host.is('connected');
 });
 

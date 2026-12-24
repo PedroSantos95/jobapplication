@@ -287,7 +287,7 @@ class CareerProfileTest extends TestCase
     {
         $this->add('skill', ['name' => 'PHP']);
 
-        $this->user->delete();
+        $this->deleteAccount($this->user);
 
         $this->assertDatabaseEmpty('career_profiles');
         $this->assertDatabaseEmpty('career_facts');

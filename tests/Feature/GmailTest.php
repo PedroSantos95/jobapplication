@@ -421,7 +421,7 @@ class GmailTest extends ApplicationTestCase
     {
         $this->connect();
 
-        $this->user->delete();
+        $this->deleteAccount($this->user);
 
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/revoke') && $request['token'] === 'refresh-1');
         $this->assertDatabaseCount('gmail_connections', 0);

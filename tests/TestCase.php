@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Actions\DeleteAccount;
 use App\Models\User;
 use App\Support\AllowedEmails;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -15,6 +16,9 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Deleting an account deletes files: never those of the app.
+        config(['filesystems.disks.local.root' => storage_path('framework/testing/private')]);
 
         $this->instance(AllowedEmails::class, new class extends AllowedEmails
         {
@@ -43,6 +47,11 @@ abstract class TestCase extends BaseTestCase
     protected function createTwoUsers(): array
     {
         return [User::factory()->create(), User::factory()->create()];
+    }
+
+    protected function deleteAccount(User $user): void
+    {
+        $this->assertTrue(app(DeleteAccount::class)->handle($user));
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void

@@ -33,6 +33,10 @@ export class Screenshots {
         }
     }
 
+    async deleteAll(): Promise<void> {
+        await rm(this.folder, { recursive: true, force: true });
+    }
+
     async deleteOld(now = Date.now()): Promise<void> {
         const names = await readdir(this.folder).catch(() => []);
 

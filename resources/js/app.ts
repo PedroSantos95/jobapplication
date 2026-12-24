@@ -15,7 +15,12 @@ void createInertiaApp({
             case name.startsWith('auth/'):
                 return AuthLayout;
             case name.startsWith('settings/') &&
-                !['settings/Index', 'settings/Gmail'].includes(name):
+                ![
+                    'settings/Index',
+                    'settings/Gmail',
+                    'settings/Data',
+                    'settings/DeleteAccount',
+                ].includes(name):
                 return [AppLayout, SettingsLayout];
             default:
                 return AppLayout;

@@ -421,7 +421,7 @@ class CareerImportTest extends TestCase
     public function test_deleting_the_account_deletes_the_file(): void
     {
         $this->upload(CvFiles::pdf('simple'));
-        $this->user->delete();
+        $this->deleteAccount($this->user);
 
         $this->assertSame([], Storage::disk('local')->allFiles());
         $this->assertDatabaseCount('career_imports', 0);

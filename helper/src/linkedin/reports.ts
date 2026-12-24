@@ -48,6 +48,11 @@ export class LinkedInReports {
         return true;
     }
 
+    /** They are about an account that is no longer linked. */
+    async clear(): Promise<void> {
+        await this.save([]);
+    }
+
     private async pending(): Promise<LinkedInEvent[]> {
         let text: string;
 

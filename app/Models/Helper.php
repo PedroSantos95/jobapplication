@@ -28,6 +28,9 @@ class Helper extends UserOwnedModel
 {
     public const string VERSION_PATTERN = '/^\d+\.\d+\.\d+[a-z0-9.+-]*$/Di';
 
+    /** Since this version it deletes its browser profiles once it is removed. */
+    private const string FORGETS_SINCE = '0.4.0';
+
     /** A helper at work asks for tasks at least every 30 seconds. */
     private const int AWAY_AFTER_MINUTES = 2;
 
@@ -105,6 +108,14 @@ class Helper extends UserOwnedModel
         $latest = config('helper.latest_version');
 
         return $this->isOlderThan($latest) ? $latest : null;
+    }
+
+    /**
+     * Whether it deletes its browser profiles by itself once it is removed.
+     */
+    public function forgets(): bool
+    {
+        return $this->version !== null && ! $this->isOlderThan(self::FORGETS_SINCE);
     }
 
     private function isOlderThan(string $version): bool

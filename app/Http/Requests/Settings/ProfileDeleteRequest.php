@@ -6,7 +6,10 @@ use App\Concerns\PasswordValidationRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-class ProfileDeleteRequest extends FormRequest
+/**
+ * An account without a password is confirmed by ConfirmWhenPasswordless.
+ */
+abstract class ProfileDeleteRequest extends FormRequest
 {
     use PasswordValidationRules;
 

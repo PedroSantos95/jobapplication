@@ -40,7 +40,7 @@ Setup copies `stubs/local-settings.stub` to `.env`. Fill in these settings there
 | `ITJOBS_API_KEY`                           | Free key for the ITJobs import, asked for at https://www.itjobs.pt/api.                   |
 | `APP_URL`                                  | The address people open. Google sign-in returns to it.                                    |
 
-Open http://localhost:8000. Run `php artisan schedule:work` in another terminal to import jobs, to take back tasks of a helper that disappeared and to delete old task data. Local mail goes to `storage/logs/laravel.log`. Use `npm run dev` in a second terminal for live frontend updates. Keep your existing application key on subsequent installs. Use `composer install`, `npm ci`, `npm ci --prefix helper`, `php artisan migrate` and `npm run build` for updates.
+Open http://localhost:8000. Run `php artisan schedule:work` in another terminal to import jobs, to take back tasks of a helper that disappeared, to delete old task data, to prepare exports and to finish deleting accounts. Local mail goes to `storage/logs/laravel.log`. Use `npm run dev` in a second terminal for live frontend updates. Keep your existing application key on subsequent installs. Use `composer install`, `npm ci`, `npm ci --prefix helper`, `php artisan migrate` and `npm run build` for updates.
 
 ### Google credentials
 
@@ -163,10 +163,37 @@ To add a kind of record that belongs to a person:
 3. Put its routes in the `auth` and `verified` group in `routes/web.php`.
 4. Add a `user_id` condition to `exists` and `unique` validation rules. They do not use the model scope.
 5. Test reads and writes across users with `createTwoUsers()` from `tests/TestCase.php`.
+6. Add it to `App\Support\PersonalData`, with the columns that the export leaves out, and to `tests/Fixtures/PersonalRecords.php`. A record with a file uses `KeepsFile`.
 
 A job or command has no signed-in person, so it wraps its work in `CurrentUser::run($user, ...)`. Without a user, queries return nothing.
 
 In tests everybody is on the allow list unless the test calls `allowOnly()`.
+
+### Export and deletion
+
+`App\Support\PersonalData` is the one list of what the app keeps about a person: models, tables without a model, and folders with files. The export, the deletion and the page about it all use it. `PersonalDataTest` fails when a table, a column that points to a person, a column that sounds like a secret or a place that writes files is missing.
+
+People find both in **Definições › Os meus dados**, also while a new email is not verified.
+
+**Export.** `ExportPersonalData` makes a ZIP with `dados.json`, the uploaded CV and the approved PDFs.
+
+- The schedule prepares it within a minute, with up to three attempts. A person has one at a time.
+- Only its owner can download it, for seven days. Then the link stops at once and the schedule deletes the file. The numbers are in `config/data_export.php`.
+- It has no passwords, tokens, keys or hashes of them. It includes the shared jobs the person did something with, because their own records only have an ID.
+
+**Deletion.** `DeleteAccount` is the only way to delete an account. `$user->delete()` anywhere else throws.
+
+1. The person types a word and their password. An account without a password signs in again, no more than ten minutes before.
+2. In one transaction, every record goes, with sessions, passkeys and links to helpers. Of the account only an ID and what ending the Gmail permission needs is left. Nobody can use it any more, and the email is free to register again.
+3. Then it deletes the files, ends the permission at Google and deletes the account. If one of them fails, `accounts:finish-deleting` tries again every ten minutes until it works. Failures are in the log with the ID only.
+
+Repeating any step is safe. These stay:
+
+- Shared jobs, their feeds and groups.
+- The changes to the settings of the installation, without who made them.
+- Emails in the person's own Gmail, and applications already with the companies.
+- What is on the person's computer, until the helper next contacts the web app. See [Desktop helper](#desktop-helper).
+- Logs and backups of the server. How long backups are kept depends on the hosting, which is not decided. When it is, write it here and on the page about deleting the account. After restoring a backup, delete again the accounts deleted since it was made.
 
 ## Career profile
 
@@ -345,7 +372,7 @@ Connecting Gmail, in **Definições › Gmail**, is apart from signing in with G
 - **Certain that nothing was sent.** Gmail refused it, or there was no connection. The application goes back to approved and the person can try again.
 - **In doubt.** Anything else, such as a timeout, an error of Google's servers or an attempt interrupted for five minutes. The application stays in `sending` and nothing is tried again. The person looks in their Sent folder and says what happened.
 - **Daily limit.** 20 a day for each person, counted in Lisbon, with those in doubt. The numbers are in `config/gmail.php`.
-- **Disconnecting** ends the permission at Google and deletes the tokens. Google ends everything the person allowed the project, so it may ask again when they next sign in with Google. If Google does not answer, the tokens are deleted anyway and the page says where to remove the permission. Deleting the account does the same.
+- **Disconnecting** ends the permission at Google and deletes the tokens. Google ends everything the person allowed the project, so it may ask again when they next sign in with Google. If Google does not answer, the tokens are deleted anyway and the page says where to remove the permission. Deleting the account keeps trying instead, and keeps the token until Google confirms.
 
 ### Applying on another site
 
@@ -397,6 +424,7 @@ To teach it a new AI task, add the type and version to `helper/src/tasks.ts`. Th
 - **Its own token** is in Windows Credential Manager, as `candidaturas-helper`.
 - **Pausing** finishes the current task and takes no other. It is not remembered after a restart.
 - **Its files** are in `%LOCALAPPDATA%\candidaturas-helper`, which only the current Windows user can open: the browser profiles, pictures of pages where a task stopped, and what the web app still has to be told about LinkedIn.
+- **Removed computer or deleted account.** The web app answers 401, and the helper closes its windows and deletes those files and, last, the token. If a file cannot be deleted, the token stays, so the next start tries again, and it links to no other account meanwhile. Nothing happens while the computer or the helper is off: then uninstalling does it by hand. Versions before 0.4.0 delete only the token.
 - **Problems.** Each kind has a code, listed in `contracts/README.md`, and a text in the web app. After a plan limit it leaves that AI alone for at least five minutes, and goes on with the other's. An AI that is not signed in is checked every minute.
 - **Plan limits.** The plan is shared by all the tasks of an AI. The task that met the limit returns to the queue, without using up an attempt, and an `AiPause` of the web app holds all the tasks for that AI. When the AI said when the limit resets, `helper/src/ai/limit.ts` reads it and the pages show it. Otherwise the helper tries again after `limit_retry_minutes`, in `config/helper.php`. The person can choose **Tentar já** or give the work to the other AI.
 - **Stopping.** Ctrl+C ends the AI and gives the task back. If the helper is killed, the task returns to the queue when its lease ends.

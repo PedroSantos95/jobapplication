@@ -24,7 +24,7 @@ class AuthenticateHelper
     {
         $helper = Helper::findByToken((string) $request->bearerToken());
 
-        abort_if($helper === null, 401);
+        abort_if($helper === null || $helper->user->isBeingDeleted(), 401);
         abort_unless($helper->user->hasVerifiedEmail() && $this->allowedEmails->allows($helper->user->email), 403);
 
         $request->attributes->set('helper', $helper);

@@ -250,7 +250,7 @@ class ApplicationFileTest extends ApplicationTestCase
         }
 
         $this->assertDatabaseCount('application_files', 2);
-        $this->user->delete();
+        $this->deleteAccount($this->user);
         $this->assertDatabaseEmpty('application_files');
     }
 

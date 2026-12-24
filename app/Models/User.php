@@ -2,9 +2,8 @@
 
 namespace App\Models;
 
-use App\Actions\GmailAccess;
+use App\Actions\DeleteAccount;
 use App\Enums\AiProvider;
-use App\Support\CurrentUser;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,6 +15,7 @@ use Illuminate\Support\Carbon;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use LogicException;
 
 /**
  * @property int $id
@@ -31,11 +31,12 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
+ * @property Carbon|null $deletion_requested_at Written only by DeleteAccount.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'google_id'])]
+#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token', 'google_id', 'deletion_requested_at'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
@@ -45,13 +46,20 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     protected static function booted(): void
     {
-        // Otherwise Google would still list the permission after the account is gone.
-        static::deleting(function (self $user): void {
-            app(CurrentUser::class)->run($user, fn () => app(GmailAccess::class)->disconnect());
-        });
+        // The database deletes the records, but knows nothing of the files or
+        // of the permission at Google.
+        static::deleting(fn (self $user) => $user->isBeingDeleted() ?: throw new LogicException(
+            sprintf('Delete an account only through %s.', DeleteAccount::class),
+        ));
+    }
 
-        // The database deletes the records, but knows nothing of the files.
-        static::deleted(fn (self $user) => CareerImport::disk()->deleteDirectory(CareerImport::folder($user->id)));
+    /**
+     * Whether its owner deleted it and something could not be finished yet.
+     * Nobody may use it any more.
+     */
+    public function isBeingDeleted(): bool
+    {
+        return $this->deletion_requested_at !== null;
     }
 
     /**
@@ -71,6 +79,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return [
             'ai_provider' => AiProvider::class,
+            'deletion_requested_at' => 'datetime',
             'email_verified_at' => 'datetime',
             'follow_up_days' => 'integer',
             'is_admin' => 'boolean',

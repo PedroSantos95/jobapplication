@@ -198,7 +198,7 @@ class LinkedInIntegrationTest extends TestCase
         $this->assertDatabaseCount('app_setting_changes', 2);
         $this->assertLastChange(false, $second->name, '2027-01-15T12:05:00.000000Z');
 
-        $second->delete();
+        $this->deleteAccount($second);
         $this->assertLastChange(false, null, '2027-01-15T12:05:00.000000Z');
     }
 

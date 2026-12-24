@@ -66,5 +66,6 @@ export type BrowserTools = {
     screenshots: {
         take: (page: Page, code: string) => Promise<void>;
         deleteOld: () => Promise<void>;
+        deleteAll: () => Promise<void>;
     };
 };

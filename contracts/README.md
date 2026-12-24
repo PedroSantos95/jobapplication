@@ -91,7 +91,7 @@ The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired
 
 | Status | Meaning                                                                                                      |
 | ------ | ------------------------------------------------------------------------------------------------------------ |
-| 401    | The helper is not linked, or no longer                                                                       |
+| 401    | Not linked, or no longer. Delete the browser profiles and other files, then the token                        |
 | 403    | The person may no longer use the app                                                                         |
 | 404    | No such task for this person                                                                                 |
 | 409    | The helper does not hold the task: it was cancelled, expired or finished. Stop working on it, submit nothing |
