@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property-read HelperTask|null $helperTask
  * @property-read JobPosting|null $jobPosting
  * @property-read LinkedInSubmission|null $linkedInSubmission
+ * @property-read FormFill|null $formFill
  * @property-read ApplicationApproval|null $approval Changed and checked only by ApplicationApprovals.
  */
 #[Fillable([
@@ -90,6 +91,14 @@ class Application extends UserOwnedModel
     public function linkedInSubmission(): HasOne
     {
         return $this->hasOne(LinkedInSubmission::class);
+    }
+
+    /**
+     * @return HasOne<FormFill, $this>
+     */
+    public function formFill(): HasOne
+    {
+        return $this->hasOne(FormFill::class);
     }
 
     /**

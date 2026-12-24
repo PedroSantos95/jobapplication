@@ -1,0 +1,76 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "urn:helper-tasks:fill_form:v1:result",
+    "description": "How the form was left. Nothing was submitted, and it never says what was written.",
+    "type": "object",
+    "properties": {
+        "outcome": {
+            "description": "The window stays open for the person with the first three.",
+            "enum": [
+                "filled",
+                "captcha",
+                "account_required",
+                "job_closed",
+                "form_not_found"
+            ]
+        },
+        "service": {
+            "description": "Whose form it is, or null on any other site.",
+            "enum": ["greenhouse", "lever", "ashby", null]
+        },
+        "captcha": {
+            "description": "Whether the page shows a CAPTCHA to solve.",
+            "type": "boolean"
+        },
+        "files": {
+            "description": "Those that were attached.",
+            "type": "array",
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": {
+                "enum": ["cv", "letter"]
+            }
+        },
+        "filled": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "description": "Untrusted text of the page. Empty when the field has no name.",
+                        "type": "string",
+                        "maxLength": 2000
+                    },
+                    "source": {
+                        "enum": ["profile", "saved"]
+                    }
+                },
+                "required": ["question", "source"],
+                "additionalProperties": false
+            }
+        },
+        "left": {
+            "description": "What the person has to look at.",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "description": "Untrusted text of the page. Empty when the field has no name.",
+                        "type": "string",
+                        "maxLength": 2000
+                    },
+                    "required": {
+                        "type": "boolean"
+                    }
+                },
+                "required": ["question", "required"],
+                "additionalProperties": false
+            }
+        }
+    },
+    "required": ["outcome", "service", "captcha", "files", "filled", "left"],
+    "additionalProperties": false
+}

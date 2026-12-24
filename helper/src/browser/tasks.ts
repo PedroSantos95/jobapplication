@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core';
+import { formTasks } from '../forms/tasks.ts';
 import { linkedInTasks } from '../linkedin/tasks.ts';
 import type { Browsers, BrowserWindow, Profile } from './browser.ts';
 
@@ -20,6 +21,12 @@ export type BrowserWork = {
      * resolves. From then on the task is never repeated by itself.
      */
     beforeSubmitting: () => Promise<void>;
+
+    /**
+     * Leave the window open for the person once the web app has the result.
+     * Its profile is not used by another task until they close it.
+     */
+    leaveOpen: () => void;
 };
 
 export type BrowserTask = {
@@ -27,6 +34,9 @@ export type BrowserTask = {
 
     /** The hosts its window may open, with their subdomains. */
     hosts: (input: Record<string, unknown>) => string[];
+
+    /** Hosts its window asks nothing of, not even when the person has it. */
+    never?: string[];
 
     /** Runs only while the web app says LinkedIn is on. */
     linkedIn?: boolean;
@@ -44,7 +54,10 @@ export type BrowserTask = {
 /** By type and version. */
 export type BrowserTasks = Record<string, Record<number, BrowserTask>>;
 
-export const browserTasks: BrowserTasks = { ...linkedInTasks() };
+export const browserTasks: BrowserTasks = {
+    ...linkedInTasks(),
+    ...formTasks(),
+};
 
 /** Everything the worker needs to run browser tasks. */
 export type BrowserTools = {

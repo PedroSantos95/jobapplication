@@ -20,7 +20,7 @@ import type {
     Task,
     TaskAnswer,
 } from './api.ts';
-import type { BrowserWindow } from './browser/browser.ts';
+import type { BrowserWindow, Profile } from './browser/browser.ts';
 import { BrowserError } from './browser/errors.ts';
 import type { BrowserErrorCode } from './browser/errors.ts';
 import type { BrowserTask, BrowserTools } from './browser/tasks.ts';
@@ -122,6 +122,7 @@ export class Worker {
     private readonly timing: Timing;
     private readonly browser: (BrowserTools & Reports) | null;
     private readonly watch: (status: WorkerStatus) => void;
+    private leaving: { window: BrowserWindow; profile: Profile } | null = null;
     private browserPausedUntil = 0;
     private tidyAt = 0;
     private waking = new AbortController();
@@ -168,6 +169,11 @@ export class Worker {
         } finally {
             this.ended = true;
             await this.runJobs();
+
+            // Otherwise it stays with the person, also under another link.
+            if (this.signal.aborted) {
+                await this.browser?.browsers.closeLeft();
+            }
         }
     }
 
@@ -337,17 +343,23 @@ export class Worker {
         );
     }
 
-    /** Without LinkedIn while the web app does not know why it stopped. */
+    /**
+     * Without LinkedIn while the web app does not know why it stopped, and
+     * without what needs a window that the person still has.
+     */
     private async browserVersions(): Promise<Record<string, number[]>> {
-        const { tasks, reports } = this.browser!;
+        const { browsers, tasks, reports } = this.browser!;
         const linkedIn = await reports.deliver(this.api);
 
         return knownVersions(
             Object.fromEntries(
                 Object.entries(tasks).filter(
                     ([, versions]) =>
-                        linkedIn ||
-                        !Object.values(versions).some((task) => task.linkedIn),
+                        !Object.values(versions).some(
+                            (task) =>
+                                (task.linkedIn && !linkedIn) ||
+                                browsers.isLeftOpen(task.profile),
+                        ),
                 ),
             ),
         );
@@ -384,6 +396,12 @@ export class Worker {
                 signal,
             );
 
+            if (accepted && this.leaving !== null) {
+                const { profile, window } = this.leaving;
+                this.browser!.browsers.leave(profile, window, this.signal);
+                this.leaving = null;
+            }
+
             this.log(
                 accepted
                     ? t('work.succeeded', { id: task.id })
@@ -394,6 +412,8 @@ export class Worker {
         } finally {
             done.abort();
             await renewing;
+            await this.leaving?.window.close();
+            this.leaving = null;
         }
     }
 
@@ -431,25 +451,28 @@ export class Worker {
     /** Run a browser task, and close its window whatever happens. */
     private async browse(
         task: Task,
-        { hosts, profile, run, linkedIn, signIn }: BrowserTask,
+        { hosts, profile, run, linkedIn, never, signIn }: BrowserTask,
         signal: AbortSignal,
     ): Promise<Record<string, unknown>> {
         const { browsers, screenshots } = this.browser!;
         let window: BrowserWindow | null = null;
+        let leaveOpen = false;
 
         if (linkedIn && task.linkedin_enabled !== true) {
             throw new BrowserError('not_allowed');
         }
 
         try {
-            return await run(task.input, {
+            const result = await run(task.input, {
                 signal,
                 open: async () =>
                     (window ??= await browsers.open(
                         profile,
                         hosts(task.input),
                         signal,
+                        never,
                     )),
+                leaveOpen: () => (leaveOpen = true),
                 forget: () => browsers.forget(profile),
                 keep: (part) =>
                     this.insist(
@@ -467,6 +490,13 @@ export class Worker {
                     }
                 },
             });
+
+            // Not yet: the web app may still refuse the result.
+            if (leaveOpen && window !== null) {
+                this.leaving = { window, profile };
+            }
+
+            return result;
         } catch (error) {
             signal.throwIfAborted();
 
@@ -481,7 +511,9 @@ export class Worker {
 
             throw reason;
         } finally {
-            await (window as BrowserWindow | null)?.close();
+            if (this.leaving === null) {
+                await (window as BrowserWindow | null)?.close();
+            }
         }
     }
 

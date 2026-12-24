@@ -30,6 +30,9 @@ export class Browsers {
     private readonly findProgram: () => string | null;
     private readonly headless: boolean;
 
+    /** Windows a task left for the person, by profile. */
+    private readonly left = new Map<Profile, BrowserWindow>();
+
     constructor(folder: string, options: Options = {}) {
         this.folder = folder;
         this.findProgram = options.findProgram ?? installedBrowser;
@@ -41,13 +44,33 @@ export class Browsers {
     }
 
     /**
-     * Open a window that can only go to these hosts and their subdomains. It
-     * closes when the signal says so.
+     * Leave a window for the person after its task ended, until they close it
+     * or the signal does. Nothing else can use its profile meanwhile.
+     */
+    leave(profile: Profile, window: BrowserWindow, signal: AbortSignal): void {
+        window.giveToPerson(signal);
+        this.left.set(profile, window);
+    }
+
+    isLeftOpen(profile: Profile): boolean {
+        return this.left.get(profile)?.isClosed === false;
+    }
+
+    async closeLeft(): Promise<void> {
+        await Promise.all([...this.left.values()].map((left) => left.close()));
+        this.left.clear();
+    }
+
+    /**
+     * Open a window that can only go to these hosts and their subdomains, and
+     * that asks nothing at all of the `never` ones. It closes when the signal
+     * says so.
      */
     async open(
         profile: Profile,
         hosts: string[],
         signal: AbortSignal,
+        never: string[] = [],
     ): Promise<BrowserWindow> {
         const program = this.findProgram();
 
@@ -80,7 +103,7 @@ export class Browsers {
             },
         );
 
-        return BrowserWindow.guard(context, hosts, signal);
+        return BrowserWindow.guard(context, hosts, signal, never);
     }
 
     /** Delete a profile with its sessions. Fails while its window is open. */
@@ -101,23 +124,35 @@ export class Browsers {
 export class BrowserWindow {
     private readonly context: BrowserContext;
     private readonly hosts: string[];
+    private readonly never: string[];
     private closed = false;
+    private ofPerson = false;
+    private closing: Promise<void> | null = null;
 
-    private constructor(context: BrowserContext, hosts: string[]) {
+    /** A page tried to take a tab elsewhere. */
+    private wentAway = false;
+    private forgetSignal: () => void = () => undefined;
+
+    private constructor(
+        context: BrowserContext,
+        hosts: string[],
+        never: string[],
+    ) {
         this.context = context;
         this.hosts = hosts;
+        this.never = never;
     }
 
     static async guard(
         context: BrowserContext,
         hosts: string[],
         signal: AbortSignal,
+        never: string[] = [],
     ): Promise<BrowserWindow> {
-        const window = new BrowserWindow(context, hosts);
-        const close = () => void window.close();
+        const window = new BrowserWindow(context, hosts, never);
         context.once('close', () => {
             window.closed = true;
-            signal.removeEventListener('abort', close);
+            window.forgetSignal();
         });
 
         try {
@@ -128,7 +163,7 @@ export class BrowserWindow {
             throw error;
         }
 
-        signal.addEventListener('abort', close, { once: true });
+        window.closeOn(signal);
 
         if (signal.aborted) {
             await window.close();
@@ -136,6 +171,39 @@ export class BrowserWindow {
         }
 
         return window;
+    }
+
+    private closeOn(signal: AbortSignal): void {
+        const close = () => void this.close();
+        this.forgetSignal();
+        this.forgetSignal = () => signal.removeEventListener('abort', close);
+        signal.addEventListener('abort', close, { once: true });
+    }
+
+    /**
+     * From now on the person uses it. They may go anywhere but to the `never`
+     * hosts, and this program does nothing more in it.
+     */
+    giveToPerson(signal: AbortSignal): void {
+        this.ofPerson = true;
+        this.closeOn(signal);
+
+        // Without this, the questions of a page would be answered with a no.
+        this.context.on('dialog', () => undefined);
+
+        // The browser may stay behind without a window and hold the profile.
+        const watch = (page: Page) =>
+            page.once('close', () => {
+                if (this.isClosed) {
+                    void this.close();
+                }
+            });
+        this.context.pages().forEach(watch);
+        this.context.on('page', watch);
+
+        if (signal.aborted || this.isClosed) {
+            void this.close();
+        }
     }
 
     /** By the person, or because the helper stopped. */
@@ -158,24 +226,43 @@ export class BrowserWindow {
      */
     async visit(page: Page, url: string): Promise<number | null> {
         this.ensureAllowed(url);
-        const response = await page.goto(url, {
-            waitUntil: 'domcontentloaded',
-            timeout: OPEN_TIMEOUT_MS,
-        });
-        this.ensureAllowed(page.url());
+        this.wentAway = false;
 
-        return response?.status() ?? null;
+        try {
+            const response = await page.goto(url, {
+                waitUntil: 'domcontentloaded',
+                timeout: OPEN_TIMEOUT_MS,
+            });
+            this.ensureAllowed(page.url());
+
+            return response?.status() ?? null;
+        } catch (error) {
+            // Leaving a redirect interrupts the visit in its own ways.
+            throw this.wentAway
+                ? new BrowserError('address_not_allowed')
+                : error;
+        }
     }
 
-    async close(): Promise<void> {
+    /** Everyone who asks waits until the browser is gone. */
+    close(): Promise<void> {
         this.closed = true;
-        await this.context.close().catch(() => undefined);
+        this.closing ??= this.context.close().catch(() => undefined);
+
+        return this.closing;
     }
 
     private ensureAllowed(url: string): void {
-        if (!isAllowedAddress(url, this.hosts)) {
+        if (!this.mayOpen(url)) {
             throw new BrowserError('address_not_allowed');
         }
+    }
+
+    private mayOpen(url: string): boolean {
+        return (
+            !isOn(url, this.never) &&
+            (this.ofPerson || isAllowedAddress(url, this.hosts))
+        );
     }
 
     /**
@@ -185,18 +272,21 @@ export class BrowserWindow {
      */
     private async refuseOtherHosts(): Promise<void> {
         await this.context.route(
-            (url) => !isAllowedAddress(url.href, this.hosts),
+            (url) => !this.mayOpen(url.href),
             (route) =>
-                opensInTab(route.request())
-                    ? route.abort('blockedbyclient')
+                opensInTab(route.request()) ||
+                isOn(route.request().url(), this.never)
+                    ? // Their page stays as it was, with what they wrote in it.
+                      route.abort(this.ofPerson ? 'aborted' : 'blockedbyclient')
                     : route.continue(),
         );
         this.context.on('request', (request) => {
             if (
                 request.redirectedFrom() !== null &&
                 opensInTab(request) &&
-                !isAllowedAddress(request.url(), this.hosts)
+                !this.mayOpen(request.url())
             ) {
+                this.wentAway = true;
                 void request
                     .frame()
                     .page()
@@ -205,6 +295,16 @@ export class BrowserWindow {
             }
         });
     }
+}
+
+function isOn(address: string, hosts: string[]): boolean {
+    const { hostname } = URL.canParse(address)
+        ? new URL(address)
+        : { hostname: '' };
+
+    return hosts.some(
+        (host) => hostname === host || hostname.endsWith(`.${host}`),
+    );
 }
 
 /** HTTPS on one of the hosts or their subdomains. HTTP only on this computer. */
@@ -219,9 +319,7 @@ export function isAllowedAddress(address: string, hosts: string[]): boolean {
     return (
         href === 'about:blank' ||
         ((protocol === 'https:' || (protocol === 'http:' && local)) &&
-            hosts.some(
-                (host) => hostname === host || hostname.endsWith(`.${host}`),
-            ))
+            isOn(address, hosts))
     );
 }
 

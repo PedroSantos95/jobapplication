@@ -32,4 +32,10 @@ class SubmissionRefused extends RuntimeException
     {
         return new self('limit_reached');
     }
+
+    /** The kind of task leaves submitting to the person. */
+    public static function neverSubmits(): self
+    {
+        return new self('never_submits');
+    }
 }

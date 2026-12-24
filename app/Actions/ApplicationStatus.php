@@ -9,6 +9,7 @@ use App\Exceptions\ApplicationRefused;
 use App\HelperTasks\HelperTaskQueue;
 use App\Models\Application;
 use App\Models\ApplicationEvent;
+use App\Models\FormFill;
 use App\Models\LinkedInSubmission;
 use Illuminate\Support\Facades\DB;
 
@@ -80,21 +81,27 @@ class ApplicationStatus
             $application->forceFill(['state' => $to])->syncOriginalAttribute('state');
             $this->record($application, $kind, $from, $to, $source, $details);
 
-            if ($from === ApplicationState::Approved && ! in_array($to, [$from, ApplicationState::Sending], true)) {
-                $this->stopFilling($application);
+            if ($from === ApplicationState::Approved && $to !== $from) {
+                $this->stopFilling($application, $to);
             }
         });
     }
 
     /**
-     * What the helper is about to put in a form is no longer approved.
+     * What the helper is about to put in a form is no longer approved, or is
+     * being sent another way. The one on LinkedIn may be what is sending it.
      */
-    private function stopFilling(Application $application): void
+    private function stopFilling(Application $application, ApplicationState $to): void
     {
-        $task = LinkedInSubmission::query()->where('application_id', $application->id)->first()?->task;
+        $filling = [
+            FormFill::query()->where('application_id', $application->id)->first(),
+            $to === ApplicationState::Sending ? null : LinkedInSubmission::query()->where('application_id', $application->id)->first(),
+        ];
 
-        if ($task?->canCancel()) {
-            $this->queue->cancel($task, 'approval_changed');
+        foreach ($filling as $form) {
+            if ($form?->task?->canCancel()) {
+                $this->queue->cancel($form->task, 'approval_changed');
+            }
         }
     }
 

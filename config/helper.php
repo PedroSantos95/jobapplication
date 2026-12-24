@@ -32,7 +32,7 @@ return [
 
     'limit_retry_minutes' => 30,
 
-    'latest_version' => '0.2.0',
+    'latest_version' => '0.3.0',
 
     'minimum_version' => '0.1.0',
 

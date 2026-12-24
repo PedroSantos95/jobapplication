@@ -71,7 +71,7 @@ export function normalized(text: string): string {
         .toLowerCase()
         .replace(/\s+/g, ' ')
         .trim()
-        .replace(/[\s?:*.]+$/, '');
+        .replace(/[\s?:*.✱]+$/, '');
 }
 
 function fits(field: Field, values: string[]): boolean {

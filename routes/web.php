@@ -15,6 +15,7 @@ use App\Http\Controllers\CareerProposalController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FitAssessmentController;
+use App\Http\Controllers\FormFillController;
 use App\Http\Controllers\GmailController;
 use App\Http\Controllers\HelperController;
 use App\Http\Controllers\HelperTaskController;
@@ -108,6 +109,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/', 'store')->name('store');
         Route::post('answers', 'answer')->name('answer');
         Route::post('confirmation', 'confirm')->name('confirm');
+        Route::delete('/', 'destroy')->name('destroy');
+    });
+    Route::prefix('applications/{application}/form')->whereNumber('application')->name('form-fills.')->controller(FormFillController::class)->group(function () {
+        Route::post('/', 'store')->middleware('throttle:20,1,form-fill')->name('store');
         Route::delete('/', 'destroy')->name('destroy');
     });
     Route::prefix('applications/{application}/email')->whereNumber('application')->name('applications.')->controller(ApplicationEmailController::class)->group(function () {

@@ -23,9 +23,25 @@ export type Field = {
 
     /** Where its elements are, among the controls of the form. */
     at: number[];
+
+    /** It is in the page, but a person does not see it. */
+    hidden?: boolean;
 };
 
-export type FileField = { label: string; required: boolean; at: number };
+export type FileField = {
+    label: string;
+    required: boolean;
+    at: number;
+
+    /** The kinds of file it takes, as the page says it. Empty for any. */
+    accept?: string;
+};
+
+/**
+ * Selectors for a site that does not tie its questions to their fields:
+ * `entry` is around one question, with its `label` inside.
+ */
+export type Layout = { entry: string; label: string; required?: string };
 
 type Control = {
     at: number;
@@ -43,20 +59,25 @@ type Control = {
     numeric: boolean;
     suggests: boolean;
     usable: boolean;
+    hidden: boolean;
+    accept: string;
 };
 
 const CONTROLS = 'input, select, textarea';
 const MAX_QUESTION = 2_000;
 
 /** What a page writes next to a label and is not part of the question. */
-const MARKS = /^(\*|required|obrigatóri[oa]|optional|opcional)$/i;
+const MARKS = /^([*✱]|required|obrigatóri[oa]|optional|opcional)$/i;
 const NO_CHOICE = /^(select|choose|selecion|escolh|--)/i;
 
 /** Every question and file of a form, or of a step of it, in order. */
 export async function readFields(
     form: Locator,
+    layout: Layout | null = null,
 ): Promise<{ fields: Field[]; files: FileField[] }> {
-    const controls = (await readControls(form)).filter(({ usable }) => usable);
+    const controls = (await readControls(form, layout)).filter(
+        ({ usable }) => usable,
+    );
     const fields: Field[] = [];
     const files: FileField[] = [];
     const done = new Set<number>();
@@ -71,6 +92,7 @@ export async function readFields(
                 label: question(control.group, control.label),
                 required: control.required,
                 at: control.at,
+                accept: control.accept,
             });
         } else if (control.type === 'radio' || control.type === 'checkbox') {
             const boxes = controls.filter(
@@ -92,6 +114,44 @@ export async function readFields(
     return { fields, files };
 }
 
+/** The questions that have no field this program can read, such as buttons. */
+export async function readOtherQuestions(
+    form: Locator,
+    layout: Layout,
+): Promise<{ question: string; required: boolean }[]> {
+    const usable = (await readControls(form, layout))
+        .filter((control) => control.usable)
+        .map(({ at }) => at);
+    const entries = await form.evaluate(
+        (root, { layout, controls, usable }) => {
+            const all = Array.from(root.querySelectorAll(controls));
+
+            return Array.from(root.querySelectorAll<HTMLElement>(layout.entry))
+                .filter(
+                    (entry) =>
+                        entry.getClientRects().length > 0 &&
+                        !usable.some((at) => entry.contains(all[at] ?? null)),
+                )
+                .map((entry) => ({
+                    text:
+                        entry.querySelector<HTMLElement>(layout.label)
+                            ?.innerText ?? '',
+                    required:
+                        layout.required !== undefined &&
+                        entry.querySelector(layout.required) !== null,
+                }));
+        },
+        { layout, controls: CONTROLS, usable },
+    );
+
+    return entries
+        .map(({ text, required }) => ({
+            question: question(text),
+            required: required || /[*✱]\s*$/m.test(text),
+        }))
+        .filter((entry) => entry.question !== '');
+}
+
 function boxesField(boxes: Control[]): Field {
     const first = boxes[0]!;
     const shared = {
@@ -100,6 +160,7 @@ function boxesField(boxes: Control[]): Field {
         maxLength: null,
         control: 'boxes',
         at: boxes.map(({ at }) => at),
+        hidden: boxes.every(({ hidden }) => hidden),
     } as const;
 
     if (first.type === 'checkbox' && boxes.length === 1) {
@@ -129,6 +190,7 @@ function singleField(control: Control): Field {
         required: control.required,
         refused: control.refused,
         at: [control.at],
+        hidden: control.hidden,
     };
 
     if (control.tag === 'select') {
@@ -172,6 +234,7 @@ export async function fillField(
     form: Locator,
     field: Field,
     values: string[],
+    layout: Layout | null = null,
 ): Promise<string[] | null> {
     if (sameValues(field.values, values)) {
         return values;
@@ -190,6 +253,9 @@ export async function fillField(
                 values.length > 0 &&
                 !(await pickSuggestion(form, values[0]!))
             ) {
+                // Half an answer is worse than none.
+                await element(field.at[0]!).fill('');
+
                 return null;
             }
 
@@ -230,7 +296,7 @@ export async function fillField(
             return null;
     }
 
-    const now = (await readFields(form)).fields.find(
+    const now = (await readFields(form, layout)).fields.find(
         ({ at }) => at[0] === field.at[0],
     );
 
@@ -304,7 +370,7 @@ function question(...labels: string[]): string {
         .map((line) =>
             line
                 .replace(/\s+/g, ' ')
-                .replace(/\s*\*+\s*$/, '')
+                .replace(/\s*[*✱]+\s*$/, '')
                 .trim(),
         )
         .filter((line) => line !== '' && !MARKS.test(line));
@@ -313,103 +379,162 @@ function question(...labels: string[]): string {
 }
 
 /** Runs in the page, so it cannot use anything from outside. */
-function readControls(form: Locator): Promise<Control[]> {
-    return form.locator(CONTROLS).evaluateAll((elements) =>
-        elements.map((element, at) => {
-            const input = element as HTMLInputElement;
-            const shown = (node: Element | null | undefined) =>
-                (node?.getClientRects().length ?? 0) > 0;
-            const textOf = (node: Element | null | undefined) =>
-                (node as HTMLElement | null | undefined)?.innerText ?? '';
-            const named = (ids: string | null) =>
-                (ids ?? '')
-                    .split(/\s+/)
-                    .filter((id) => id !== '')
-                    .map((id) => textOf(document.getElementById(id)))
-                    .join('\n');
-            const tag = element.tagName.toLowerCase();
-            const type = tag === 'input' ? input.type : tag;
-            const label = input.labels?.[0];
-            const box = type === 'radio' || type === 'checkbox';
-            const group = element.closest(
-                'fieldset, [role=radiogroup], [role=group]',
-            );
-            const legend = group?.querySelector('legend');
-            const groupLabel = group
-                ? textOf(legend) ||
-                  named(group.getAttribute('aria-labelledby')) ||
-                  (group.getAttribute('aria-label') ?? '')
-                : '';
-            const ownLabel =
-                textOf(label) ||
-                named(element.getAttribute('aria-labelledby')) ||
-                element.getAttribute('aria-label') ||
-                (box ? input.value : '') ||
-                element.getAttribute('placeholder') ||
-                '';
-            const marked = (text: string) =>
-                /\*\s*$/m.test(text) ||
-                /^\s*(required|obrigatóri[oa])\s*$/im.test(text);
-            const says = (node: Element | null | undefined, name: string) =>
-                node?.getAttribute(name) === 'true';
-            const complains = (node: Element | null | undefined) =>
-                says(node, 'aria-invalid') ||
-                ['aria-describedby', 'aria-errormessage']
-                    .flatMap((name) =>
-                        (node?.getAttribute(name) ?? '').split(/\s+/),
-                    )
-                    .map((id) => document.getElementById(id))
-                    .some(
-                        (note) =>
-                            shown(note) &&
-                            textOf(note).trim() !== '' &&
-                            (note?.getAttribute('role') === 'alert' ||
-                                /error/i.test(note?.outerHTML ?? '')),
-                    );
+function readControls(
+    form: Locator,
+    layout: Layout | null,
+): Promise<Control[]> {
+    return form.locator(CONTROLS).evaluateAll(
+        (elements, layout) =>
+            elements.map((element, at) => {
+                const input = element as HTMLInputElement;
+                const shown = (node: Element | null | undefined) =>
+                    (node?.getClientRects().length ?? 0) > 0;
+                // Also not outside the page, transparent or too small to see.
+                const seen = (node: Element | null | undefined) => {
+                    if (
+                        !node ||
+                        !shown(node) ||
+                        node.closest('[aria-hidden=true]')
+                    ) {
+                        return false;
+                    }
 
-            return {
-                at,
-                tag,
-                type,
-                name: input.name,
-                label: ownLabel,
-                group: groupLabel,
-                required:
-                    input.required ||
-                    says(element, 'aria-required') ||
-                    says(group, 'aria-required') ||
-                    marked(ownLabel) ||
-                    (box && marked(groupLabel)),
-                refused: complains(element) || (box && complains(group)),
-                value: input.value ?? '',
-                checked: input.checked === true,
-                options:
-                    tag === 'select'
-                        ? Array.from(
-                              (element as HTMLSelectElement).options,
-                              (option) => ({
-                                  text: option.disabled ? '' : option.text,
-                                  chosen: option.selected,
-                              }),
-                          )
-                        : [],
-                maxLength: input.maxLength ?? -1,
-                numeric:
-                    type === 'number' ||
-                    /^(numeric|decimal)$/.test(input.inputMode) ||
-                    /numeric/i.test(input.id),
-                suggests:
+                    const { width, height, right, bottom } =
+                        node.getBoundingClientRect();
+
+                    return (
+                        width >= 5 &&
+                        height >= 5 &&
+                        right + window.scrollX > 0 &&
+                        bottom + window.scrollY > 0 &&
+                        node.checkVisibility({
+                            opacityProperty: true,
+                            visibilityProperty: true,
+                        })
+                    );
+                };
+                const textOf = (node: Element | null | undefined) =>
+                    (node as HTMLElement | null | undefined)?.innerText ?? '';
+                const named = (ids: string | null) =>
+                    (ids ?? '')
+                        .split(/\s+/)
+                        .filter((id) => id !== '')
+                        .map((id) => textOf(document.getElementById(id)))
+                        .join('\n');
+                const tag = element.tagName.toLowerCase();
+                const type = tag === 'input' ? input.type : tag;
+                const label = input.labels?.[0];
+                const box = type === 'radio' || type === 'checkbox';
+                const group = element.closest(
+                    'fieldset, [role=radiogroup], [role=group]',
+                );
+                const legend = group?.querySelector('legend');
+                const entry = layout && element.closest(layout.entry);
+                const entryLabel = entry
+                    ? textOf(entry.querySelector(layout.label))
+                    : '';
+                const groupLabel =
+                    (group
+                        ? textOf(legend) ||
+                          named(group.getAttribute('aria-labelledby')) ||
+                          (group.getAttribute('aria-label') ?? '')
+                        : '') || (box || type === 'file' ? entryLabel : '');
+                const suggests =
                     element.getAttribute('role') === 'combobox' ||
-                    element.hasAttribute('aria-autocomplete'),
-                usable:
-                    !input.disabled &&
-                    !['hidden', 'submit', 'button', 'reset', 'image'].includes(
-                        type,
-                    ) &&
-                    (type === 'file' ||
-                        shown(element) ||
-                        (box && shown(label))),
-            };
-        }),
+                    element.hasAttribute('aria-autocomplete');
+                const ownLabel =
+                    (box || type === 'file' ? '' : entryLabel) ||
+                    textOf(label) ||
+                    named(element.getAttribute('aria-labelledby')) ||
+                    element.getAttribute('aria-label') ||
+                    (box ? input.value : '') ||
+                    element.getAttribute('placeholder') ||
+                    '';
+                const marked = (text: string) =>
+                    /[*✱]\s*$/m.test(text) ||
+                    /^\s*(required|obrigatóri[oa])\s*$/im.test(text);
+                const says = (node: Element | null | undefined, name: string) =>
+                    node?.getAttribute(name) === 'true';
+                const complains = (node: Element | null | undefined) =>
+                    says(node, 'aria-invalid') ||
+                    ['aria-describedby', 'aria-errormessage']
+                        .flatMap((name) =>
+                            (node?.getAttribute(name) ?? '').split(/\s+/),
+                        )
+                        .map((id) => document.getElementById(id))
+                        .some(
+                            (note) =>
+                                shown(note) &&
+                                textOf(note).trim() !== '' &&
+                                (note?.getAttribute('role') === 'alert' ||
+                                    /error/i.test(note?.outerHTML ?? '')),
+                        );
+
+                return {
+                    at,
+                    tag,
+                    type,
+                    name: input.name,
+                    label: ownLabel,
+                    group: groupLabel,
+                    required:
+                        input.required ||
+                        says(element, 'aria-required') ||
+                        says(group, 'aria-required') ||
+                        (layout?.required !== undefined &&
+                            !!entry?.querySelector(layout.required)) ||
+                        marked(ownLabel) ||
+                        (box && marked(groupLabel)),
+                    refused: complains(element) || (box && complains(group)),
+                    // Some lists show the choice beside the field and empty it.
+                    value:
+                        input.value ||
+                        (suggests
+                            ? textOf(
+                                  element
+                                      .closest('[class*=control]')
+                                      ?.querySelector(
+                                          '[class*=single-value], [class*=singleValue]',
+                                      ),
+                              )
+                            : ''),
+                    checked: input.checked === true,
+                    options:
+                        tag === 'select'
+                            ? Array.from(
+                                  (element as HTMLSelectElement).options,
+                                  (option) => ({
+                                      text: option.disabled ? '' : option.text,
+                                      chosen: option.selected,
+                                  }),
+                              )
+                            : [],
+                    maxLength: input.maxLength ?? -1,
+                    numeric:
+                        type === 'number' ||
+                        /^(numeric|decimal)$/.test(input.inputMode) ||
+                        /numeric/i.test(input.id),
+                    suggests,
+                    hidden: !(
+                        seen(element) ||
+                        ((box || suggests) &&
+                            (seen(label) || seen(element.parentElement)))
+                    ),
+                    accept: input.accept ?? '',
+                    usable:
+                        !input.disabled &&
+                        ![
+                            'hidden',
+                            'submit',
+                            'button',
+                            'reset',
+                            'image',
+                        ].includes(type) &&
+                        (type === 'file' ||
+                            shown(element) ||
+                            (box && shown(label))),
+                };
+            }),
+        layout,
     );
 }

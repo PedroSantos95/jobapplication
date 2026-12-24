@@ -21,6 +21,7 @@ import DraftEditor from '@/components/applications/DraftEditor.vue';
 import DraftFiles from '@/components/applications/DraftFiles.vue';
 import DraftMessage from '@/components/applications/DraftMessage.vue';
 import EmailRecord from '@/components/applications/EmailRecord.vue';
+import FormFillPanel from '@/components/applications/FormFillPanel.vue';
 import FormSummary from '@/components/applications/FormSummary.vue';
 import ReviewBar from '@/components/applications/ReviewBar.vue';
 import JobAdvert from '@/components/applications/JobAdvert.vue';
@@ -28,6 +29,7 @@ import LinkedInPanel from '@/components/applications/LinkedInPanel.vue';
 import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
 import SendingCheck from '@/components/applications/SendingCheck.vue';
+import SentQuestion from '@/components/applications/SentQuestion.vue';
 import StatusDialog from '@/components/applications/StatusDialog.vue';
 import FollowUpList from '@/components/follow-ups/FollowUpList.vue';
 import ReminderDialog from '@/components/follow-ups/ReminderDialog.vue';
@@ -52,6 +54,8 @@ import type {
 import type { Review } from '@/lib/batches';
 import { formatMoment } from '@/lib/dates';
 import type { FollowUp } from '@/lib/followUps';
+import { fillStage } from '@/lib/formFill';
+import type { FormFill } from '@/lib/formFill';
 import { isActive } from '@/lib/helperTasks';
 import type { HelperTask } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
@@ -83,6 +87,8 @@ const props = defineProps<{
     email: SentEmail | null;
     /** Null when it has nothing to do with LinkedIn now. */
     linkedin: LinkedInSubmission | null;
+    /** Null when there is no form of a company to fill in now. */
+    form_fill: FormFill | null;
     /** `unknown` when only the person can find out if the form was sent. */
     form_sending: 'now' | 'unknown' | null;
     submitted_form: SubmittedForm | null;
@@ -176,6 +182,9 @@ const linkedInWaits = computed(() =>
         ? linkedInStage.value
         : null,
 );
+const formStage = computed(() =>
+    props.form_fill === null ? 'start' : fillStage(props.form_fill),
+);
 const poll = usePoll(4000, {}, { autoStart: false });
 /** The helper or another tab may be sending it now. */
 const sending = computed(
@@ -189,7 +198,9 @@ watch(
         working.value ||
         sending.value ||
         linkedInStage.value === 'queued' ||
-        linkedInStage.value === 'running',
+        linkedInStage.value === 'running' ||
+        formStage.value === 'queued' ||
+        formStage.value === 'running',
     (now) => (now ? poll.start() : poll.stop()),
     { immediate: true },
 );
@@ -217,7 +228,7 @@ watch(
             </Button>
             <Button
                 v-if="approval && !editing"
-                :variant="can_email ? 'outline' : 'default'"
+                :variant="can_email || form_fill ? 'outline' : 'default'"
                 as-child
             >
                 <a
@@ -334,6 +345,23 @@ watch(
             :application-id="application.id"
             :email="email"
         />
+
+        <template v-if="form_fill && approval && !editing">
+            <!-- The window is open, so they may have sent it from there. -->
+            <SentQuestion
+                v-if="formStage === 'open'"
+                class="mb-6"
+                :application-id="application.id"
+                :seen="application.last_change"
+                via="website"
+            />
+            <FormFillPanel
+                class="mb-6"
+                :application-id="application.id"
+                :fill="form_fill"
+                :helper="readiness.helper"
+            />
+        </template>
 
         <div aria-live="polite">
             <Alert v-if="working" class="mb-6" data-test="working">

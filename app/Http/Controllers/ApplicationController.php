@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ApplicationApprovals;
+use App\Actions\FillApplicationForm;
 use App\Actions\PrepareApplication;
 use App\Actions\ReviewBatch;
 use App\Actions\SaveApplicationDraft;
@@ -67,7 +68,7 @@ class ApplicationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, SubmitOnLinkedIn $linkedIn, AiChoice $ai, FollowUps $followUps): Response
+    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, SubmitOnLinkedIn $linkedIn, FillApplicationForm $forms, AiChoice $ai, FollowUps $followUps): Response
     {
         Gate::authorize('view', $application);
 
@@ -116,6 +117,7 @@ class ApplicationController extends Controller
             'readiness' => $this->applications->readiness(),
             'ai' => $ai->forPage(),
             'linkedin' => $linkedIn->describe($application),
+            'form_fill' => $forms->describe($application),
             // Null unless a form is being sent. When nobody is doing it any more, only the person can find out.
             'form_sending' => $application->linkedInSubmission?->isUnsettled() !== true ? null
                 : ($application->linkedInSubmission->isWorking() ? 'now' : 'unknown'),

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ApplicationApprovals;
+use App\Actions\FillApplicationForm;
 use App\Actions\SaveJobPosting;
 use App\Enums\ApplicationState;
 use App\Enums\SentVia;
@@ -56,7 +57,7 @@ class ApplicationKitController extends Controller
      * Where the person applies, when the advert does not say it or is wrong.
      * It changes only this application, because the job may be shared.
      */
-    public function updateLink(Request $request, Application $application): RedirectResponse
+    public function updateLink(Request $request, Application $application, FillApplicationForm $forms): RedirectResponse
     {
         Gate::authorize('update', $application);
         $data = $request->validate(
@@ -65,7 +66,11 @@ class ApplicationKitController extends Controller
         );
 
         try {
-            DB::transaction(fn () => $application->lockForChange()->update(['form_url' => JobLink::parse($data['url'])?->url()]));
+            DB::transaction(function () use ($application, $forms, $data): void {
+                $application->lockForChange()->update(['form_url' => JobLink::parse($data['url'])?->url()]);
+                // The helper would open the other one.
+                $forms->cancel($application);
+            });
         } catch (ApplicationRefused $refused) {
             throw ValidationException::withMessages(['url' => __("applications.refused.{$refused->reason}")]);
         }

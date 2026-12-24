@@ -17,6 +17,7 @@ The results of AI tasks also have to fit what OpenAI accepts for structured answ
 - `linkedin_disconnect` deletes that session from the computer.
 - `linkedin_search` reads the public job pages of LinkedIn in a window without any session. It sends each job as a part, as soon as it is read, with only what describes the job. `job` is `null` when the job is gone or its page could not be read. The result says only whether there may be more jobs than the maximum in the input.
 - `linkedin_apply` fills in the application form of one job, in the window with the person's session. It writes only what is certain, and otherwise ends with `questions`. With the form complete it sends it as a part, the only one, and then ends with `review` when `submit` is `false`. When it is `true` it asks for `submission`, clicks once and ends with `sent` only if LinkedIn says so. If LinkedIn does not, stop the task: there is no result for that. The other outcomes say why there was nothing to fill in, and nothing was submitted.
+- `fill_form` fills in the application form of a company, on any site but LinkedIn, and never submits it. A `submission` for it always gets 409. It writes only what is certain, leaves declarations and personal characteristics to the person, and lists what it left. The result says which questions those are and never what was written. With `filled`, `captcha` or `account_required` the window stays open for the person after the web app accepts the result, and closes when it does not. Until the person closes that window, leave `fill_form` out of `versions`, so the next one waits in the queue. `form_not_found` also stands for a form the helper does not know how to fill in.
 
 ## Linking
 
@@ -86,6 +87,7 @@ The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired
 | `approval_changed` | The approved application is no longer what the task has. Also cancels a task before it gets there |
 | `form_changed`     | The form is not the one the person confirmed                                                      |
 | `limit_reached`    | The daily limit was reached, or LinkedIn is paused                                                |
+| `never_submits`    | The type never submits, as `fill_form`                                                            |
 
 | Status | Meaning                                                                                                      |
 | ------ | ------------------------------------------------------------------------------------------------------------ |
