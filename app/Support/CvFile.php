@@ -65,6 +65,8 @@ class CvFile
     {
         $process = new Process([
             (new PhpExecutableFinder)->find(false) ?: PHP_BINARY,
+            // The standard output is only for the answer. A warning there would spoil it.
+            '-d', 'display_errors=stderr',
             '-d', 'memory_limit='.config('career_import.read_memory'),
             base_path('artisan'), 'career-import:read', $this->path, $this->type,
         ], base_path(), timeout: (float) config('career_import.read_seconds'));

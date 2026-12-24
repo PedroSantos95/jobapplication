@@ -100,7 +100,8 @@ class CvFileTest extends TestCase
 
     public function test_a_file_that_needs_too_much_memory_is_refused(): void
     {
-        config(['career_import.read_memory' => '1M']);
+        // PHP starts with 2 MB and ignores a limit below that.
+        config(['career_import.read_memory' => '4M']);
 
         $this->assertRefused('damaged', CvFiles::pdf('simple'));
     }
