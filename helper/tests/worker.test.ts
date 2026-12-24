@@ -282,7 +282,12 @@ for (const name of aiNames) {
                 context,
                 mode,
                 [task('a', 60, name)],
-                { timeoutMs: 3000, ais: { [name]: 'ready' } },
+                {
+                    // The others end by themselves, however long that takes
+                    // on a computer that is busy.
+                    timeoutMs: mode === 'hang' ? 3000 : undefined,
+                    ais: { [name]: 'ready' },
+                },
             );
             await until(() => app.of('stop').length === 1, 'the stop');
 

@@ -24,6 +24,18 @@ const schema = await readTaskSchema('ai_check', 1, 'result');
 const prompt = { instructions: 'Diga segredo-do-pedido.' };
 const never = new AbortController().signal;
 
+/** Like `until`, for a test that holds `setTimeout` back. */
+function started(condition: () => boolean): Promise<void> {
+    return new Promise((resolve) => {
+        const timer = setInterval(() => {
+            if (condition()) {
+                clearInterval(timer);
+                resolve();
+            }
+        }, 20);
+    });
+}
+
 // Every AI does the same with the same problem.
 for (const name of aiNames) {
     await test(`${name} answers in an empty folder, without keys`, async (context) => {
@@ -77,10 +89,19 @@ for (const name of aiNames) {
 
     await test(`${name}: no answer in time ends the program`, async (context) => {
         const fake = fakeAi(context, name, 'hang');
+        // Time only passes once the program runs, however long that takes.
+        context.mock.timers.enable({ apis: ['setTimeout'] });
+        const running = assert.rejects(
+            fake.ai(3000).run(prompt, schema, never),
+            { code: 'ai_timeout' },
+        );
+        await started(() => fake.runs().length === 1);
 
-        await assert.rejects(fake.ai(3000).run(prompt, schema, never), {
-            code: 'ai_timeout',
-        });
+        context.mock.timers.tick(2999);
+        assert.equal(isRunning(fake.runs()[0]!.pid), true);
+        context.mock.timers.tick(1);
+
+        await running;
         assert.equal(isRunning(fake.runs()[0]!.pid), false);
         assert.equal(existsSync(fake.runs()[0]!.cwd), false);
     });
