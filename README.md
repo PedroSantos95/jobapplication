@@ -304,6 +304,16 @@ An `ApplicationBatch` groups applications that were asked for together. `App\Act
 - **Sending from the app.** `startSending()` moves an approved application to `sending` and returns the version to send. Only one caller can do it. Then call `finishSending()`, or `stopSending()` when it is certain that nothing was sent. When nobody knows, leave it in `sending`: the page asks the person, and `settleSending()` records what they say.
 - **Giving up** cancels what the AI is writing.
 
+### What needs the person today
+
+Início has the list **A acompanhar**. `App\Support\FollowUps` works it out each time from `standingEvents()`, so a new or corrected state changes it at once. It never changes an application. Days are calendar days in Lisbon.
+
+- **No answer.** A sent application appears after 10 days, or the number from 1 to 29 the person chose (`users.follow_up_days`). From day 30 on, the app suggests closing it instead. Any later state ends both.
+- **Own reminders** have a day and a note, on any application. They appear from that day on and stay when the state changes. The page of the application also shows those to come.
+- **Interviews** from today to seven days from now, unless the application was rejected or given up.
+- **Decisions.** `App\Actions\DecideReminder` is the only place that writes `ApplicationReminder`: the person's own reminders, and what they decided about an automatic one. Done and dismissed end only that one, so the suggestion to close still comes. Postponing holds both until the chosen day. A decision belongs to the sending, so it stays when its day is corrected.
+- **Old pages.** A decision says which automatic reminder it is about, and does nothing when that is no longer the current one.
+
 ### Sending from Gmail
 
 Connecting Gmail, in **Definições › Gmail**, is apart from signing in with Google. `App\Actions\GmailAccess` is the only place that keeps, reads and ends the permission, and `App\Support\GmailApi` makes the requests. The app asks only for `gmail.send`. It cannot read the mailbox and does not even know the address: Gmail adds the sender. The tokens are encrypted and deleted when the person disconnects or when Google refuses them.

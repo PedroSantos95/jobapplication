@@ -103,6 +103,16 @@ class Application extends UserOwnedModel
     }
 
     /**
+     * What the person decided about reminders. Read the open ones from FollowUps.
+     *
+     * @return HasMany<ApplicationReminder, $this>
+     */
+    public function reminders(): HasMany
+    {
+        return $this->hasMany(ApplicationReminder::class);
+    }
+
+    /**
      * What really happened, oldest first: a correction takes the place of the
      * event it corrects, and what was undone is left out. Statistics and
      * reminders start here.

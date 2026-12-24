@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    addDays,
     dayOf,
     formatDay,
     formatMoment,
@@ -37,4 +38,9 @@ await test('moments show the day and time in Lisbon', () => {
 
 await test('a field for day and time gets the time in Lisbon', () => {
     assert.equal(toDateTimeInput('2027-07-31T23:05:00Z'), '2027-08-01T00:05');
+});
+
+await test('days are added across months and the change of the clock', () => {
+    assert.equal(addDays('2027-03-27', 7), '2027-04-03');
+    assert.equal(addDays('2027-12-31', 1), '2028-01-01');
 });

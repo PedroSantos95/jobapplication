@@ -27,6 +27,7 @@ use App\Models\JobPosting;
 use App\Support\AiChoice;
 use App\Support\DraftChecks;
 use App\Support\EmailMessage;
+use App\Support\FollowUps;
 use App\Support\GmailApi;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -61,15 +62,12 @@ class ApplicationController extends Controller
                 ->latest()
                 ->latest('id')
                 ->get()
-                ->map(fn (Application $application) => [
-                    ...$application->only(['id', 'job_title', 'job_company', 'state', 'created_at']),
-                    ...$this->tracking($application),
-                ]),
+                ->map(fn (Application $application) => $this->tracking->summary($application)),
             'batches' => $this->unfinishedBatches(),
         ]);
     }
 
-    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, SubmitOnLinkedIn $linkedIn, AiChoice $ai): Response
+    public function show(Request $request, Application $application, HelperTaskQueue $queue, ApplicationApprovals $approvals, SendApplicationEmail $emails, SubmitOnLinkedIn $linkedIn, AiChoice $ai, FollowUps $followUps): Response
     {
         Gate::authorize('view', $application);
 
@@ -87,19 +85,18 @@ class ApplicationController extends Controller
 
         return Inertia::render('applications/Show', [
             'application' => [
-                ...$application->only([
-                    'id', 'job_posting_id', 'language', 'job_title', 'job_company', 'job_url', 'job_description', 'created_at',
-                ]),
+                ...$this->tracking->summary($application),
+                ...$application->only(['job_posting_id', 'language', 'job_url', 'job_description']),
                 // An approval that no longer fits the content does not count.
                 'state' => $application->state === ApplicationState::Approved && $approved === null
                     ? ApplicationState::InReview
                     : $application->state,
                 'editable' => $application->state->isEditable(),
                 'form_url' => $application->formLink()?->url(),
-                ...$this->tracking($application),
             ],
             // Only while going through a batch.
             'review' => $batch === null ? null : ['batch' => $batch->id, 'remaining' => $this->review->remaining($batch)],
+            'follow_ups' => $followUps->of($application),
             'history' => $this->history($application),
             'approval' => $approved === null ? null : [
                 'version' => $approved->version,
@@ -284,23 +281,6 @@ class ApplicationController extends Controller
             ->all();
 
         return array_values($batches);
-    }
-
-    /**
-     * What the dialog that changes the state needs.
-     *
-     * @return array<string, mixed>
-     */
-    private function tracking(Application $application): array
-    {
-        $current = collect($application->standingEvents())->last();
-
-        return [
-            'since' => $current?->occurred_at,
-            'interview_at' => $current?->interview_at,
-            'next_states' => $this->tracking->next($application),
-            'last_change' => $application->lastChangeId(),
-        ];
     }
 
     /**

@@ -21,6 +21,14 @@ export function today(): string {
     return dayOf(new Date());
 }
 
+/** The day some days after another, for example `2027-01-05`. */
+export function addDays(day: string, days: number): string {
+    const date = new Date(`${day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+
+    return date.toISOString().slice(0, 10);
+}
+
 /** An instant as a `datetime-local` field takes it, for example `2027-01-05T09:30`. */
 export function toDateTimeInput(instant: string | Date): string {
     return `${dayOf(instant)}T${timeOf(instant)}`;

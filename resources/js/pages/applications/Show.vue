@@ -29,6 +29,8 @@ import PartTabs from '@/components/applications/PartTabs.vue';
 import PrepareDialog from '@/components/applications/PrepareDialog.vue';
 import SendingCheck from '@/components/applications/SendingCheck.vue';
 import StatusDialog from '@/components/applications/StatusDialog.vue';
+import FollowUpList from '@/components/follow-ups/FollowUpList.vue';
+import ReminderDialog from '@/components/follow-ups/ReminderDialog.vue';
 import Heading from '@/components/Heading.vue';
 import TaskAiChange from '@/components/TaskAiChange.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -49,6 +51,7 @@ import type {
 } from '@/lib/applications';
 import type { Review } from '@/lib/batches';
 import { formatMoment } from '@/lib/dates';
+import type { FollowUp } from '@/lib/followUps';
 import { isActive } from '@/lib/helperTasks';
 import type { HelperTask } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
@@ -73,6 +76,8 @@ const props = defineProps<{
     readiness: Readiness;
     ai: AiChoice;
     history: History;
+    /** The automatic reminder, when it is time, and the open ones of the person. */
+    follow_ups: FollowUp[];
     /** Whether this installation can send from Gmail. */
     can_email: boolean;
     email: SentEmail | null;
@@ -93,6 +98,8 @@ defineOptions({
 
 const asking = ref(false);
 const changing = ref(false);
+const addingReminder = ref(false);
+const reminders = ref<InstanceType<typeof FollowUpList>>();
 const working = computed(() => props.task !== null && isActive(props.task));
 const stopped = computed(() => stoppedReason(props.task));
 
@@ -579,6 +586,31 @@ watch(
                 :version="submitted_form.version"
             />
         </section>
+
+        <FollowUpList
+            v-if="!editing"
+            ref="reminders"
+            class="mt-6"
+            :title="t('follow_ups.reminders')"
+            :items="follow_ups"
+            :empty="t('follow_ups.no_reminders')"
+            single
+        >
+            <template #actions>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    data-test="add-reminder"
+                    @click="addingReminder = true"
+                    >{{ t('follow_ups.add') }}</Button
+                >
+            </template>
+        </FollowUpList>
+        <ReminderDialog
+            v-model:open="addingReminder"
+            :application-id="application.id"
+            @saved="reminders?.focusHeading()"
+        />
 
         <ApplicationHistory
             v-if="!editing"

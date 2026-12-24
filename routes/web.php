@@ -13,6 +13,7 @@ use App\Http\Controllers\CareerImportController;
 use App\Http\Controllers\CareerProfileController;
 use App\Http\Controllers\CareerProposalController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FitAssessmentController;
 use App\Http\Controllers\GmailController;
 use App\Http\Controllers\HelperController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\JobPostingController;
 use App\Http\Controllers\LinkedInController;
 use App\Http\Controllers\LinkedInSearchController;
 use App\Http\Controllers\LinkedInSubmissionController;
+use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\SavedAnswerController;
 use App\Http\Controllers\SavedJobSearchController;
 use App\Http\Middleware\EnsureAdministrator;
@@ -41,7 +43,13 @@ Route::middleware('throttle:20,1')->group(function () {
 
 Route::middleware(['auth', 'verified'])->group(function () {
     // Início, the home screen.
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::name('reminders.')->controller(ReminderController::class)->group(function () {
+        Route::post('applications/{application}/reminders', 'store')->whereNumber('application')->name('store');
+        Route::post('applications/{application}/reminders/automatic', 'automatic')->whereNumber('application')->name('automatic');
+        Route::patch('reminders/days', 'days')->name('days');
+        Route::patch('reminders/{reminder}', 'update')->whereNumber('reminder')->name('update');
+    });
     Route::prefix('jobs')->name('jobs.')->controller(JobPostingController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');

@@ -179,6 +179,25 @@ class TrackApplication
     }
 
     /**
+     * What a list shows of an application, and what the dialog that changes
+     * its state needs.
+     *
+     * @return array<string, mixed>
+     */
+    public function summary(Application $application): array
+    {
+        $current = collect($application->standingEvents())->last();
+
+        return [
+            ...$application->only(['id', 'job_title', 'job_company', 'state', 'created_at']),
+            'since' => $current?->occurred_at,
+            'interview_at' => $current?->interview_at,
+            'next_states' => $this->next($application),
+            'last_change' => $application->lastChangeId(),
+        ];
+    }
+
+    /**
      * What may be recorded next.
      *
      * @return list<ApplicationState>

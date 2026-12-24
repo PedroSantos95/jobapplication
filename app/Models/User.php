@@ -26,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $google_id
  * @property bool $is_admin Set only by the `admin:grant` command.
  * @property AiProvider|null $ai_provider The AI for new requests. Read it with `CurrentUser::ai()`.
+ * @property int|null $follow_up_days Days without an answer before a reminder. Read it with `FollowUps::days()`.
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -71,6 +72,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'ai_provider' => AiProvider::class,
             'email_verified_at' => 'datetime',
+            'follow_up_days' => 'integer',
             'is_admin' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
