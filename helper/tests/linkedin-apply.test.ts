@@ -370,10 +370,13 @@ await test('nothing is submitted when the web app says no at the last moment', a
     assert.equal(app.of('result').length, 1);
 });
 
+/** Nothing answers, but the form has to get there first, however slowly. */
+const noAnswerMs = 3_000;
+
 // All of them pause LinkedIn, also when nothing says what happened.
 for (const [after, event, site] of [
-    ['lost', 'unconfirmed', { confirmMs: 300 }],
-    ['blank', 'unconfirmed', { confirmMs: 300 }],
+    ['lost', 'unconfirmed', { confirmMs: noAnswerMs }],
+    ['blank', 'unconfirmed', { confirmMs: noAnswerMs }],
     ['captcha', 'captcha', {}],
     ['late', 'captcha', { ...slowly, confirmMs: 300 }],
     ['loading', 'captcha', { ...slowly, confirmMs: 300 }],

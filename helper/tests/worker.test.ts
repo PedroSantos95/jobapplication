@@ -404,6 +404,8 @@ await test('a long task is renewed before its lease ends', async (context) => {
     ]);
 
     await until(() => app.of('renew').length >= 4, 'renewals');
+    // Four renewals may take less than starting a program on a busy computer.
+    await until(() => claude.calls().length === 1, 'Claude to start');
     assert.deepEqual(app.of('renew')[0]!.body, { attempt: 1 });
     assert.equal(isRunning(claude.calls()[0]!.pid), true);
 
