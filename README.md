@@ -514,4 +514,4 @@ npm run build
 composer ci:check
 ```
 
-The build generates Wayfinder routes before type checking. Web tests use an in-memory SQLite database. `composer ci:check` includes the helper's type check and tests, which also run alone with `npm run helper:check`.
+The build generates Wayfinder routes before type checking. Web tests use an in-memory SQLite database. `composer ci:check` includes the helper's type check and tests, which also run alone with `npm run helper:check`. On GitHub, the tests that fail are named in annotations of the run, by `.github/annotate-tests.mjs` and `tests/AnnotateFailures.php`: only names, never values.
