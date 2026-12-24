@@ -6,6 +6,7 @@ use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\ApplicationEmailController;
 use App\Http\Controllers\ApplicationFileController;
 use App\Http\Controllers\ApplicationKitController;
+use App\Http\Controllers\ApplicationResultController;
 use App\Http\Controllers\ApplicationStatusController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\CareerFactController;
@@ -81,6 +82,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::name('applications.')->controller(ApplicationController::class)->group(function () {
         Route::get('applications', 'index')->name('index');
+        Route::get('applications/results', ApplicationResultController::class)->name('results');
         Route::get('applications/{application}', 'show')->whereNumber('application')->name('show');
         Route::post('applications/{application}/drafts', 'again')->whereNumber('application')->name('again');
         Route::post('applications/{application}/edits', 'edit')->whereNumber('application')->name('edit');

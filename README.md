@@ -314,6 +314,25 @@ Início has the list **A acompanhar**. `App\Support\FollowUps` works it out each
 - **Decisions.** `App\Actions\DecideReminder` is the only place that writes `ApplicationReminder`: the person's own reminders, and what they decided about an automatic one. Done and dismissed end only that one, so the suggestion to close still comes. Postponing holds both until the chosen day. A decision belongs to the sending, so it stays when its day is corrected.
 - **Old pages.** A decision says which automatic reminder it is about, and does nothing when that is no longer the current one.
 
+### Results
+
+Under that list, Início shows the **Resultados** of the last 30 days, the last 90 (the usual choice) or all time. `App\Support\ApplicationStats` is the only place that works them out, from `standingEvents()`, so a corrected state corrects the numbers. The list behind each number, `applications.results`, comes from there too, so both always agree. Days and weeks are those of Lisbon, and the last 30 days are today and the 29 before.
+
+An application belongs to the period in which it was **sent**, whenever the answer came. Each rate is the number of applications in the measure out of those sent in the period, and shows both numbers.
+
+| Measure           | Counts an application when                                                        |
+| ----------------- | --------------------------------------------------------------------------------- |
+| Enviadas          | it was sent, also if the person gave up later                                     |
+| Respostas         | the company answered after that: replied, interview, offer or rejected            |
+| Entrevistas       | an interview was recorded, with or without an earlier reply                       |
+| Ofertas recebidas | an offer was recorded                                                             |
+| Rejeições         | a rejection was recorded, before or after another answer. It is also in Respostas |
+
+- **First answer.** The answer with the earliest day, even when it was recorded after another. The time until it is in calendar days. The page shows the median of those that have one, from 5 on.
+- **Chart.** Sent, by the week of sending, and answered, by the week of the first answer. Both are the applications of the period, so the bars add up to its totals. Weeks start on Monday.
+- **Comparing.** By source of the job, way of sending, language of the version that was sent, and range of the fit score. The score is the newest one until the day of sending, of that job or the same one from another source, so assessing again later moves nothing. With fewer than 10 applications sent the page says that it is too early, and a group with fewer than 10 shows no percentage. It never says that something caused a result.
+- **Nothing sent yet.** Início shows the next useful step instead: the profile, the helper, a job, or the application that is waiting.
+
 ### Sending from Gmail
 
 Connecting Gmail, in **Definições › Gmail**, is apart from signing in with Google. `App\Actions\GmailAccess` is the only place that keeps, reads and ends the permission, and `App\Support\GmailApi` makes the requests. The app asks only for `gmail.send`. It cannot read the mailbox and does not even know the address: Gmail adds the sender. The tokens are encrypted and deleted when the person disconnects or when Google refuses them.

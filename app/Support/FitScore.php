@@ -21,9 +21,10 @@ class FitScore
 
     private const array COVERED = ['met' => 1.0, 'partial' => 0.5, 'missing' => 0.0];
 
-    private const int APPLY_FROM = 70;
+    /** The statistics use the same ranges, named in `stats.fit.*`. */
+    public const int APPLY_FROM = 70;
 
-    private const int MAYBE_FROM = 40;
+    public const int MAYBE_FROM = 40;
 
     /** With fewer requirements a high score says too little to advise on. */
     private const int ENOUGH_REQUIREMENTS = 3;

@@ -6,8 +6,9 @@ import PlaceholderPattern from '@/components/PlaceholderPattern.vue';
 defineProps<{
     title: string;
     description?: string;
-    emptyTitle: string;
-    emptyDescription: string;
+    /** Leave both out when the slot says it all. */
+    emptyTitle?: string;
+    emptyDescription?: string;
     icon: LucideIcon;
 }>();
 </script>
@@ -27,8 +28,11 @@ defineProps<{
                     :is="icon"
                     class="mx-auto mb-4 size-8 text-muted-foreground"
                 />
-                <p class="font-medium">{{ emptyTitle }}</p>
-                <p class="mt-1 text-sm text-muted-foreground">
+                <p v-if="emptyTitle" class="font-medium">{{ emptyTitle }}</p>
+                <p
+                    v-if="emptyDescription"
+                    class="mt-1 text-sm text-muted-foreground"
+                >
                     {{ emptyDescription }}
                 </p>
                 <slot />
