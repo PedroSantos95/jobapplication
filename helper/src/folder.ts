@@ -1,13 +1,14 @@
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { installation } from './installation.ts';
 import { runProgram } from './process.ts';
 
 /** Where the helper keeps files: browser profiles, screenshots and notes. */
 export function dataFolder(env: NodeJS.ProcessEnv = process.env): string {
     return join(
         env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local'),
-        'candidaturas-helper',
+        installation.id,
     );
 }
 

@@ -64,19 +64,18 @@ A permission also ends when it is not used for six months or when the person cha
 
 ## Start the helper
 
-The helper needs Windows, Node 24, Edge or Chrome, and [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://developers.openai.com/codex), signed in with the person's own Claude or ChatGPT plan. One is enough. In **Definições › Ajudante**, choose **Ligar computador** and run the command it shows, from the repository root. It asks for the code on the page:
+The helper needs Windows, Edge or Chrome, and [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://developers.openai.com/codex), signed in with the person's own Claude or ChatGPT plan. One is enough.
+
+People install it with the [installer](#installer), without administrator rights, Node or a terminal. The window of the helper then asks for the address and the code that **Definições › Ajudante › Ligar computador** shows, and says what is missing. It stays next to the clock, where it can be paused or closed. Starting with Windows is a choice in the window, off until the person turns it on.
+
+While developing, run it from the repository root with Node 24 instead. `link` asks for the code on the page, and Ctrl+C stops the helper:
 
 ```sh
 node helper/src/main.ts link http://localhost:8000
-```
-
-Then start it, and stop it with Ctrl+C:
-
-```sh
 node helper/src/main.ts
 ```
 
-To remove the LinkedIn session from the computer, with or without the web app, stop the helper and run
+This one shares its files and its link with an installed helper of the same Windows user, and only one of them runs at a time. To remove the LinkedIn session from the computer, with or without the web app, use the button in the window or stop the helper and run
 
 ```sh
 node helper/src/main.ts forget-linkedin
@@ -330,7 +329,7 @@ To add a kind of task:
 
 ## Desktop helper
 
-`helper/src/main.ts` holds the commands, `worker.ts` takes and runs tasks, `api.ts` talks to the web app and `ai/` holds the AI. Its copy is in `helper/lang/pt_PT.json`.
+`helper/src/main.ts` holds the commands, `worker.ts` takes and runs tasks, `api.ts` talks to the web app and `ai/` holds the AI. `host.ts` serves the window, whose program is in `helper/windows`, and `helper/installer` builds the installer. Its copy is in `helper/lang/pt_PT.json`.
 
 To teach it a new AI task, add the type and version to `helper/src/tasks.ts`. The function gets the input and returns a prompt: `instructions` for what to do, and `data` for every text that came from outside, such as a job advert. `buildPrompt()` marks that text as untrusted.
 
@@ -338,9 +337,11 @@ To teach it a new AI task, add the type and version to `helper/src/tasks.ts`. Th
 - **Choice.** The person picks a default in **Definições › Ajudante**, Claude until they do, and may pick another for one request. `helper_tasks.ai_provider` keeps it. Nothing changes it by itself: when that AI is not ready the task waits, and the pages offer the other. The helper reports how each AI is with every request for work. `App\Support\AiChoice` prepares this for the pages.
 - **Credentials.** The helper only asks `claude auth status` and `codex login status` whether they are signed in, and can start `claude auth login` and `codex login`. It removes API keys and other settings of both from the environment, so the work always uses the person's own plan. Codex signed in with an API key counts as signed out, because it is billed apart from the ChatGPT plan. A Codex set up in `config.toml` to keep its sign-in in the system keyring may look ready and still stop as signed out, because that file is not read during a task.
 - **Its own token** is in Windows Credential Manager, as `candidaturas-helper`.
+- **Pausing** finishes the current task and takes no other. It is not remembered after a restart.
 - **Its files** are in `%LOCALAPPDATA%\candidaturas-helper`, which only the current Windows user can open: the browser profiles, pictures of pages where a task stopped, and what the web app still has to be told about LinkedIn.
 - **Problems.** Each kind has a code, listed in `contracts/README.md`, and a text in the web app. After a plan limit it leaves the tasks of that AI in the queue for five minutes, and goes on with the other's. An AI that is not signed in is checked every minute.
 - **Stopping.** Ctrl+C ends the AI and gives the task back. If the helper is killed, the task returns to the queue when its lease ends.
+- **Diagnostics.** The window writes a file with versions, states and the last events: task IDs, codes and places in the code. `diagnostics.ts` lists every field. Never add an address, a name, a token, a prompt or the message of an error.
 - **The log** has task IDs and codes, never inputs, answers or what the AI printed.
 
 Tests use `helper/tests/fixtures/fake-claude.ts` and `fake-codex.ts`, never the real programs. `providers.test.ts` puts both through the same cases. The behaviour of Codex was taken from its source, version 0.180.0.
@@ -362,6 +363,55 @@ Tests use `helper/tests/fixtures/fake-claude.ts` and `fake-codex.ts`, never the 
 Nothing here hides that the browser is automated, answers a CAPTCHA or changes the network address. When LinkedIn objects, the work stops.
 
 Tests open a hidden window on `helper/tests/fixtures/fake-linkedin.ts`, a local site that imitates LinkedIn. They need Edge or Chrome and never open the real one.
+
+### Installer
+
+The installer holds three things: a small Windows program with the icon and the window (`helper/windows`, C# for the .NET Framework that comes with Windows), the official `node.exe`, and the helper as it is in this repository. The Windows program starts Node, talks to `host.ts` in lines of JSON, starts it again if it crashes, and has no logic of its own about tasks.
+
+```sh
+npm ci --prefix helper
+npm run installer --prefix helper
+```
+
+This needs Windows and writes `helper/build/candidaturas-helper-<version>-setup.exe` and `SHA256SUMS.txt`. Inno Setup comes as a pinned package of the helper, and Node is checked against a hash in `build.ts`. The `installer` job of CI builds the same, tries it and keeps both files as an artifact. Nothing publishes them.
+
+To check a file against the checksum, run `Get-FileHash <file>` in PowerShell and compare.
+
+- **Where it goes.** `%LOCALAPPDATA%\Programs\candidaturas-helper`, for the current Windows user only.
+- **New version.** Raise `version` in `helper/package.json` and `latest_version` in `config/helper.php` together: a test compares them. The helper and the page then say that there is a newer one, and the person installs it over the old one. Linking, sessions and settings stay, and a task in progress returns to the queue. Nothing updates by itself.
+- **Too old.** Raise `minimum_version` only when an older helper can no longer do its work. It then gets no tasks and tells the person to update.
+- **Download.** Put the file somewhere people can reach and set `HELPER_DOWNLOAD_URL`. While it is empty, the page tells people to ask for the installer.
+- **Uninstalling** asks first, then removes the program, the token, the browser profiles and the start with Windows. The computer stays in the list of the web app until the person removes it there.
+- **Trying it.** Build two versions with an `--id` of their own, and `installer/check.ts` installs, uses, updates and uninstalls them for real, with a fake AI, and looks for anything left behind:
+
+```sh
+cd helper
+node installer/build.ts --out <folder 1> --id candidaturas-helper-test --name "Ajudante Teste" --version 0.0.1
+node installer/build.ts --out <folder 2> --id candidaturas-helper-test --name "Ajudante Teste" --version 0.0.2
+node installer/check.ts <folder 1>/candidaturas-helper-test-0.0.1-setup.exe <folder 2>/candidaturas-helper-test-0.0.2-setup.exe
+```
+
+#### Without a signature
+
+The installer and the Windows program are not signed, because that needs a certificate, which is a decision of the owner. Tell testers that:
+
+- Windows may say that it protected the computer and does not know the publisher. **Mais informações › Executar mesmo assim** goes on. Do it only with a file that came from the owner and matches the checksum.
+- The warning may return with each version, because Windows judges each file on its own.
+- On a computer with Smart App Control on, or managed by a company, Windows may refuse without a way to go on. Do not turn that protection off.
+
+With a certificate, sign `<id>.exe` before Inno Setup packs it, and use `SignTool` in `helper.iss` for the installer and the uninstaller. `node.exe` is already signed by the OpenJS Foundation.
+
+#### Why this packaging
+
+|                 | Node with a small Windows program            | Tauri                                                              | Electron                                      |
+| --------------- | -------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| Installer       | 26 MB, measured                              | About the same, because the helper would still need Node beside it | About 100 MB or more                          |
+| Browser control | Playwright with the installed Edge or Chrome | The same, through Node                                             | The same. The Chromium inside would go unused |
+| To build        | What Windows has, and one npm package        | Also Rust and the C++ tools                                        | npm packages                                  |
+| To keep updated | Node                                         | Node, Rust packages                                                | Electron, with Chromium, often                |
+| To sign         | Program and installer                        | Program and installer                                              | Program and installer                         |
+
+Tauri and Electron were compared from their documentation, not built. Both make sense for a larger window or for macOS and Linux. The window here has a few buttons, and the helper stays the same program that the tests run.
 
 ## Text and dates
 

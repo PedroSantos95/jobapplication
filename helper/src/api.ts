@@ -31,6 +31,13 @@ export type TaskAnswer = {
 /** How each AI is right now. `paused` is ready, but not used for a while. */
 export type AiReport = Record<AiName, AiStatus | 'paused'>;
 
+export type NextAnswer = {
+    task: Task | null;
+
+    /** Only when it is newer than this helper. */
+    latestVersion: string | null;
+};
+
 export type StopState = 'queued' | 'failed' | 'waiting_for_user';
 
 /** 401: the person removed this helper. */
@@ -38,6 +45,16 @@ export class UnlinkedError extends Error {}
 
 /** 403: the person may no longer use the app. */
 export class ForbiddenError extends Error {}
+
+/** 426: this version is too old for the web app, which gives it no tasks. */
+export class OutdatedError extends Error {
+    readonly latestVersion: string | null;
+
+    constructor(latestVersion: string | null) {
+        super('This version of the helper is too old.');
+        this.latestVersion = latestVersion;
+    }
+}
 
 /** 409 or 404: this helper does not hold the task. Stop working on it. */
 export class NotHeldError extends Error {}
@@ -90,15 +107,27 @@ export class HelperApi {
         capabilities: string[],
         versions: Record<string, number[]>,
         ai: Partial<AiReport>,
+        paused = false,
         signal?: AbortSignal,
-    ): Promise<Task | null> {
-        const answer = await this.send(
+    ): Promise<NextAnswer> {
+        const response = await this.request(
             'tasks/next',
-            { capabilities, versions, ai },
+            { capabilities, versions, ai, ...(paused ? { paused } : {}) },
             signal,
         );
 
-        return (answer as { task: Task | null }).task;
+        if (response.status === 426) {
+            throw new OutdatedError(
+                latestVersion(await response.json().catch(() => null)),
+            );
+        }
+
+        const answer = await readAnswer(response);
+
+        return {
+            task: (answer as { task: Task | null }).task,
+            latestVersion: latestVersion(answer),
+        };
     }
 
     async renew(task: Task, signal?: AbortSignal): Promise<Lease> {
@@ -203,6 +232,16 @@ export class HelperApi {
             signal,
         );
     }
+}
+
+/** It is shown to the person, so nothing but a version gets through. */
+function latestVersion(answer: unknown): string | null {
+    const version = (answer as { latest_version?: unknown } | null)
+        ?.latest_version;
+
+    return typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version)
+        ? version
+        : null;
 }
 
 async function post(

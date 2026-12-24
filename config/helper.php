@@ -13,6 +13,11 @@ return [
     | and are deleted `keep_data_days` after the last change. The code that
     | links a computer works once, for `link_code_minutes`.
     |
+    | `latest_version` is the version of this repository's helper. Raise
+    | `minimum_version` only when an older one can no longer do its work: it
+    | then gets no tasks until it is updated. `download_url` is where people
+    | find the installer.
+    |
     */
 
     'lease_seconds' => 120,
@@ -22,5 +27,11 @@ return [
     'keep_data_days' => 14,
 
     'link_code_minutes' => 10,
+
+    'latest_version' => '0.2.0',
+
+    'minimum_version' => '0.1.0',
+
+    'download_url' => env('HELPER_DOWNLOAD_URL'),
 
 ];

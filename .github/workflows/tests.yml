@@ -36,3 +36,42 @@ jobs:
 
       - name: Run CI Checks
         run: composer ci:check
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Install the packages of the helper
+        run: npm ci --prefix helper
+
+      - name: Build the installer
+        run: npm run installer --prefix helper
+
+      # Two more, with a name of their own, to install, update and uninstall here.
+      - name: Try the installer
+        run: |
+          node helper/installer/build.ts --out "$env:RUNNER_TEMP/old" --id candidaturas-helper-ci --name "Ajudante CI" --version 0.0.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node helper/installer/build.ts --out "$env:RUNNER_TEMP/new" --id candidaturas-helper-ci --name "Ajudante CI" --version 0.0.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node helper/installer/check.ts "$env:RUNNER_TEMP/old/candidaturas-helper-ci-0.0.1-setup.exe" "$env:RUNNER_TEMP/new/candidaturas-helper-ci-0.0.2-setup.exe"
+
+      - name: Keep the installer and its checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helper-installer
+          path: |
+            helper/build/*-setup.exe
+            helper/build/SHA256SUMS.txt
+          if-no-files-found: error

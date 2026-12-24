@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
  * @property string $token_hash
  * @property string|null $version The last one it reported.
  * @property CarbonImmutable|null $last_seen_at
+ * @property bool $is_paused The person paused it on the computer, as of its last contact.
  * @property array<string, string>|null $ai_status An AiStatus for each AiProvider it reported. Empty for an older helper.
  */
 #[Fillable(['name', 'version'])]
@@ -51,17 +52,19 @@ class Helper extends UserOwnedModel
     }
 
     /**
-     * Whether the current person has a linked computer, and it is running. A
-     * task waits for one that is only away.
+     * Whether the current person has a linked computer, and it takes tasks. A
+     * task waits for one that is away, paused or too old.
      *
      * @return 'none'|'away'|'ready'
      */
     public static function availability(): string
     {
+        $helpers = self::query()->get();
+
         return match (true) {
-            self::query()->doesntExist() => 'none',
-            self::query()->where('last_seen_at', '>=', now()->subMinutes(self::AWAY_AFTER_MINUTES))->doesntExist() => 'away',
-            default => 'ready',
+            $helpers->isEmpty() => 'none',
+            $helpers->contains(fn (self $helper) => $helper->state() === 'online') => 'ready',
+            default => 'away',
         };
     }
 
@@ -71,6 +74,42 @@ class Helper extends UserOwnedModel
     public function isWorking(): bool
     {
         return $this->last_seen_at?->gte(now()->subMinutes(self::AWAY_AFTER_MINUTES)) === true;
+    }
+
+    /**
+     * @return 'online'|'paused'|'outdated'|'offline'
+     */
+    public function state(): string
+    {
+        return match (true) {
+            ! $this->isWorking() => 'offline',
+            $this->isOutdated() => 'outdated',
+            $this->is_paused => 'paused',
+            default => 'online',
+        };
+    }
+
+    /**
+     * Whether it is too old for this app, which then gives it no tasks.
+     */
+    public function isOutdated(): bool
+    {
+        return $this->isOlderThan(config('helper.minimum_version'));
+    }
+
+    /**
+     * The newest version, when this helper has an older one.
+     */
+    public function newerVersion(): ?string
+    {
+        $latest = config('helper.latest_version');
+
+        return $this->isOlderThan($latest) ? $latest : null;
+    }
+
+    private function isOlderThan(string $version): bool
+    {
+        return $this->version !== null && version_compare($this->version, $version, '<');
     }
 
     /**
@@ -127,7 +166,7 @@ class Helper extends UserOwnedModel
      */
     protected function casts(): array
     {
-        return ['ai_status' => 'array', 'last_seen_at' => 'datetime'];
+        return ['ai_status' => 'array', 'is_paused' => 'boolean', 'last_seen_at' => 'datetime'];
     }
 
     private static function hash(string $token): string

@@ -32,18 +32,21 @@ A helper gets its token with `POST /api/helper/v1/link`, the only request withou
 
 Base path `/api/helper/v1`. Every request is a `POST` with a JSON body, `Accept: application/json` and `Authorization: Bearer <helper token>`. The token sees only the tasks of the person it belongs to. Send the version of the helper in `X-Helper-Version`.
 
-| Path                    | Body                                     | Answer                                                               |
-| ----------------------- | ---------------------------------------- | -------------------------------------------------------------------- |
-| `tasks/next`            | `capabilities`, `versions`, `ai`         | `task`, or `null` when there is nothing to do                        |
-| `tasks/{id}/renew`      | `attempt`                                | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
-| `tasks/{id}/submission` | `attempt`                                | The same. Ask right before submitting anything, and only then submit |
-| `tasks/{id}/part`       | `attempt`, `part`                        | `state`, `error_code`                                                |
-| `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model` | `state`, `error_code`                                                |
-| `tasks/{id}/stop`       | `attempt`, `state`, `error_code`         | `state`, `error_code`                                                |
-| `linkedin/report`       | `event`                                  | `paused`                                                             |
+| Path                    | Body                                       | Answer                                                               |
+| ----------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
+| `tasks/next`            | `capabilities`, `versions`, `ai`, `paused` | `task`, or `null` when there is nothing to do, and `latest_version`  |
+| `tasks/{id}/renew`      | `attempt`                                  | `lease_seconds`, `lease_expires_at`, `linkedin_enabled`              |
+| `tasks/{id}/submission` | `attempt`                                  | The same. Ask right before submitting anything, and only then submit |
+| `tasks/{id}/part`       | `attempt`, `part`                          | `state`, `error_code`                                                |
+| `tasks/{id}/result`     | `attempt`, `result`, `provider`, `model`   | `state`, `error_code`                                                |
+| `tasks/{id}/stop`       | `attempt`, `state`, `error_code`           | `state`, `error_code`                                                |
+| `linkedin/report`       | `event`                                    | `paused`                                                             |
 
 - `capabilities` lists what the helper can use right now: `ai`, `browser`. `versions` lists the versions it knows of each type, such as `{"ai_check": [1]}`. It only receives tasks that fit both.
 - `ai` says how each AI on the computer is, such as `{"claude": "ready", "codex": "signed_out"}`. `ready` can work now, `paused` is signed in but left alone for a while, such as after a limit, `signed_out` has no sign-in with the person's plan, and `missing` is not installed. Send `ai` in `capabilities` while at least one is `ready`. The helper only receives tasks for an AI that is `ready`. Without this field it only receives tasks for `claude`, as before there was a choice.
+- `paused` is `true` while the person has the helper paused. It then receives no task, and the web app shows it as paused. It may be missing.
+- `latest_version` is there only when a newer helper exists. Tell the person. Nothing else changes.
+- `tasks/next` answers 426 with `error_code` `helper_outdated` and `latest_version` when the version in `X-Helper-Version` is too old to get tasks. Tell the person to update, and ask again only now and then. A task already in progress can still be finished. Without a version, a helper does not count as old.
 - A task has `id`, `type`, `version`, `capability`, `ai_provider`, `attempt`, `input`, `lease_seconds`, `lease_expires_at` and `linkedin_enabled`. Send its `attempt` with every request about it. Count the lease with `lease_seconds`, because the two clocks may differ, and renew well before it ends.
 - `ai_provider` is the AI the person chose for the task, `claude` or `codex`, and `null` for a task without AI. Never use another one instead, whatever goes wrong: stop the task with the code of the problem, and the person decides. The web app refuses a result that names another `provider`.
 - `linkedin_enabled` says whether anything may be done on LinkedIn right now. When it is `false` or missing, open nothing there. The web app also answers 409 to `renew`, `submission`, `part` and `result` of a LinkedIn task once it is off, except the result of one that got a yes to `submission`.
@@ -90,6 +93,7 @@ The web app itself sets `helper_lost`, `helper_removed`, `not_allowed`, `expired
 | 404    | No such task for this person                                                                                 |
 | 409    | The helper does not hold the task: it was cancelled, expired or finished. Stop working on it, submit nothing |
 | 422    | With `state`, the result or part was invalid and the task failed. With `errors`, the request was malformed   |
+| 426    | From `tasks/next` only: the helper is too old and gets no tasks                                              |
 | 429    | Too many requests. Wait for `Retry-After`                                                                    |
 | 5xx    | Nothing changed. Send the same request again                                                                 |
 

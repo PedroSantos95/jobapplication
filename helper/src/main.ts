@@ -1,66 +1,38 @@
-import { hostname } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { AddressError, parseServerAddress } from './address.ts';
 import { ClaudeCode } from './ai/claude.ts';
 import { Codex } from './ai/codex.ts';
 import { aiPrograms } from './ai/provider.ts';
 import type { AiProvider } from './ai/provider.ts';
-import {
-    ForbiddenError,
-    HelperApi,
-    InvalidCodeError,
-    linkComputer,
-    UnlinkedError,
-} from './api.ts';
+import { ForbiddenError, HelperApi, UnlinkedError } from './api.ts';
 import { Browsers } from './browser/browser.ts';
 import { Screenshots } from './browser/screenshots.ts';
 import { browserTasks } from './browser/tasks.ts';
-import { dataFolder } from './folder.ts';
+import { describeError, Events } from './events.ts';
+import { dataFolder, makePrivateFolder } from './folder.ts';
+import { Host } from './host.ts';
 import { helperVersion } from './index.ts';
 import { WindowsLinkStore } from './link.ts';
 import type { LinkStore } from './link.ts';
 import { LinkedInReports } from './linkedin/reports.ts';
+import { linkWithCode } from './linking.ts';
+import { takeLock } from './lock.ts';
 import { logLine, t } from './text.ts';
 import { Worker } from './worker.ts';
 import type { KnownAi } from './worker.ts';
+
+/** The program with the icon tells it apart from a crash. */
+const ALREADY_RUNNING = 3;
 
 export async function link(
     store: LinkStore,
     address: string | undefined,
     askCode: () => Promise<string>,
 ): Promise<number> {
-    let server: string;
+    const problem = await linkWithCode(store, address ?? '', askCode);
 
-    try {
-        server = parseServerAddress(address ?? '');
-    } catch (error) {
-        console.error(
-            t(
-                error instanceof AddressError && error.reason === 'insecure'
-                    ? 'address.insecure'
-                    : 'address.invalid',
-            ),
-        );
-
-        return 1;
-    }
-
-    try {
-        await store.write(
-            await linkComputer(server, {
-                code: (await askCode()).trim().slice(0, 32) || '-',
-                name: hostname().slice(0, 100) || 'Windows',
-                version: helperVersion,
-            }),
-        );
-    } catch (error) {
-        console.error(
-            error instanceof InvalidCodeError
-                ? t('link.invalid_code')
-                : error instanceof ForbiddenError
-                  ? t('link.forbidden')
-                  : t('link.failed', { server }),
-        );
+    if (problem !== null) {
+        console.error(problem);
 
         return 1;
     }
@@ -200,6 +172,94 @@ async function prepareAis(
     return ais;
 }
 
+/**
+ * Delete what the helper keeps on this computer: its token, browser profiles,
+ * pictures and notes. The uninstaller runs it after asking the person.
+ */
+export async function removeData(
+    store: LinkStore,
+    folder: string,
+): Promise<number> {
+    try {
+        await store.clear();
+        await rm(folder, {
+            recursive: true,
+            force: true,
+            maxRetries: 10,
+            retryDelay: 300,
+        });
+    } catch {
+        console.error(t('remove_data.failed'));
+
+        return 1;
+    }
+
+    console.log(t('remove_data.done'));
+
+    return 0;
+}
+
+/**
+ * Work for the program with the icon, which reads the standard output and
+ * writes to the standard input. When that program ends, so does this.
+ */
+async function serve(
+    store: LinkStore,
+    providers: AiProvider[],
+    folder: string,
+): Promise<number> {
+    await makePrivateFolder(folder);
+    const events = new Events(folder);
+
+    try {
+        await new Host({
+            store,
+            providers,
+            browser: {
+                browsers: new Browsers(folder),
+                reports: new LinkedInReports(folder),
+                screenshots: new Screenshots(folder),
+                tasks: browserTasks,
+            },
+            events,
+            send: (message) =>
+                process.stdout.write(`${JSON.stringify(message)}\n`),
+        }).run(createInterface({ input: process.stdin }));
+    } catch (error) {
+        await events.add(`error ${describeError(error)}`);
+
+        return 1;
+    }
+
+    return 0;
+}
+
+async function signIn(
+    providers: AiProvider[],
+    name: string | undefined,
+): Promise<number> {
+    const provider = providers.find((ai) => ai.name === name);
+
+    if (provider === undefined) {
+        console.log(t('usage'));
+
+        return 1;
+    }
+
+    const program = aiPrograms[provider.name];
+    console.log(t('sign_in.start', program));
+    await provider.signIn();
+    const status = await provider.status();
+    console.log(t(`ai.${status}`, program));
+
+    // Otherwise the window closes before anyone reads it.
+    if (status !== 'ready' && process.stdin.isTTY) {
+        await ask(t('sign_in.close'));
+    }
+
+    return status === 'ready' ? 0 : 1;
+}
+
 async function ask(question: string): Promise<string> {
     const terminal = createInterface({
         input: process.stdin,
@@ -215,7 +275,16 @@ async function ask(question: string): Promise<string> {
 }
 
 async function main([command = 'start', ...args]: string[]): Promise<number> {
-    if (!['link', 'start', 'forget-linkedin'].includes(command)) {
+    if (
+        ![
+            'link',
+            'start',
+            'serve',
+            'sign-in',
+            'forget-linkedin',
+            'remove-data',
+        ].includes(command)
+    ) {
         console.log(t('usage'));
 
         return command === 'help' ? 0 : 1;
@@ -235,7 +304,35 @@ async function main([command = 'start', ...args]: string[]): Promise<number> {
         });
     }
 
+    const providers = [new ClaudeCode(), new Codex()];
+
+    if (command === 'sign-in') {
+        return signIn(providers, args[0]);
+    }
+
+    // From here on two copies would get in each other's way.
+    if ((await takeLock()) === null) {
+        console.error(t('start.already_running'));
+
+        return ALREADY_RUNNING;
+    }
+
     const folder = dataFolder();
+
+    if (command === 'remove-data') {
+        if (args[0] === '--yes') {
+            return removeData(store, folder);
+        }
+
+        console.log(t('remove_data.confirm'));
+
+        return 1;
+    }
+
+    if (command === 'serve') {
+        return serve(store, providers, folder);
+    }
+
     const browsers = new Browsers(folder);
     const reports = new LinkedInReports(folder);
 
@@ -257,7 +354,7 @@ async function main([command = 'start', ...args]: string[]): Promise<number> {
 
     return start(
         store,
-        [new ClaudeCode(), new Codex()],
+        providers,
         stopping.signal,
         process.stdin.isTTY
             ? async (question) => /^s/i.test((await ask(question)).trim())
@@ -274,4 +371,10 @@ async function main([command = 'start', ...args]: string[]): Promise<number> {
 
 if (import.meta.main) {
     process.exitCode = await main(process.argv.slice(2));
+
+    // Idle connections would keep it for seconds, and Windows gives few when
+    // it shuts down.
+    if (process.argv[2] === 'serve') {
+        process.exit();
+    }
 }

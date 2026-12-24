@@ -30,7 +30,12 @@ class HelperController extends Controller
             'helpers' => Helper::query()
                 ->latest('id')
                 ->get()
-                ->map(fn (Helper $helper) => $helper->only(['id', 'name', 'version', 'last_seen_at', 'ai_status'])),
+                ->map(fn (Helper $helper) => [
+                    ...$helper->only(['id', 'name', 'version', 'last_seen_at', 'ai_status']),
+                    'state' => $helper->state(),
+                    'newer_version' => $helper->newerVersion(),
+                ]),
+            'download_url' => config('helper.download_url') ?: null,
             'ai' => $ai->forPage(),
         ]);
     }

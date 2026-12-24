@@ -9,6 +9,7 @@ import type {
 import {
     ForbiddenError,
     NotHeldError,
+    OutdatedError,
     UnlinkedError,
     UnreachableError,
 } from './api.ts';
@@ -90,6 +91,21 @@ type Reports = { reports: LinkedInReports };
 /** An AI, with what is known about it. */
 export type KnownAi = { provider: AiProvider; status: AiStatus };
 
+/** What the person may want to see while it works. */
+export type WorkerStatus = {
+    /** Null until the web app was asked for the first time. */
+    online: boolean | null;
+    working: boolean;
+    paused: boolean;
+
+    /** Too old for the web app, which gives it no tasks. */
+    outdated: boolean;
+
+    /** Only when it is newer than this helper. */
+    latestVersion: string | null;
+    ai: Partial<AiReport>;
+};
+
 /** A problem with one AI says nothing about the others. */
 type WatchedAi = KnownAi & { pausedUntil: number; checkAt: number };
 
@@ -104,8 +120,20 @@ export class Worker {
     private readonly log: (message: string) => void;
     private readonly timing: Timing;
     private readonly browser: (BrowserTools & Reports) | null;
+    private readonly watch: (status: WorkerStatus) => void;
     private browserPausedUntil = 0;
     private tidyAt = 0;
+    private waking = new AbortController();
+    private readonly jobs: (() => Promise<void>)[] = [];
+    private ended = false;
+    private status: WorkerStatus = {
+        online: null,
+        working: false,
+        paused: false,
+        outdated: false,
+        latestVersion: null,
+        ai: {},
+    };
 
     constructor(
         api: HelperApi,
@@ -114,8 +142,10 @@ export class Worker {
         log: (message: string) => void,
         timing = defaultTiming,
         browser: (BrowserTools & Reports) | null = null,
+        watch: (status: WorkerStatus) => void = () => undefined,
     ) {
         this.api = api;
+        this.watch = watch;
         this.ais = ais.map((ai) => ({
             ...ai,
             pausedUntil: 0,
@@ -132,24 +162,79 @@ export class Worker {
     }
 
     async run(): Promise<void> {
+        try {
+            await this.takeTasks();
+        } finally {
+            this.ended = true;
+            await this.runJobs();
+        }
+    }
+
+    /** Take no more tasks until told to. The one at work goes on. */
+    setPaused(paused: boolean): void {
+        if (paused !== this.status.paused) {
+            this.log(t(paused ? 'work.paused' : 'work.resumed'));
+            this.show({ paused });
+            this.wake();
+        }
+    }
+
+    /** Ask the web app now instead of at the next turn. */
+    wake(): void {
+        this.waking.abort();
+    }
+
+    /** Look at the AIs again, such as after the person signed in. */
+    recheck(): void {
+        for (const ai of this.ais) {
+            ai.checkAt = 0;
+        }
+
+        this.wake();
+    }
+
+    /** Do something between tasks, never during one. */
+    between(job: () => Promise<void>): Promise<void> {
+        if (this.ended) {
+            return job();
+        }
+
+        return new Promise((resolve, reject) => {
+            this.jobs.push(() => job().then(resolve, reject));
+            this.wake();
+        });
+    }
+
+    private async runJobs(): Promise<void> {
+        while (this.jobs.length > 0) {
+            await this.jobs.shift()!();
+        }
+    }
+
+    private show(change: Partial<WorkerStatus>): void {
+        this.status = { ...this.status, ...change };
+        this.watch(this.status);
+    }
+
+    private async takeTasks(): Promise<void> {
         const { pollMinMs, pollMaxMs } = this.timing;
         let delay = pollMinMs;
-        let online = true;
 
         while (!this.signal.aborted) {
             let wait = 0;
+            this.waking = new AbortController();
+            const waking = this.waking.signal;
+            await this.runJobs();
 
             try {
                 const task = await this.next();
 
-                if (!online) {
-                    online = true;
-                    this.log(t('work.online'));
-                }
-
                 if (task !== null) {
                     delay = pollMinMs;
-                    await this.work(task);
+                    this.show({ working: true });
+                    await this.work(task).finally(() =>
+                        this.show({ working: false }),
+                    );
 
                     continue;
                 }
@@ -158,21 +243,41 @@ export class Worker {
                     return;
                 }
 
-                if (!(error instanceof UnreachableError)) {
+                if (error instanceof OutdatedError) {
+                    this.reached(true, error.latestVersion);
+                } else if (error instanceof UnreachableError) {
+                    if (this.status.online !== false) {
+                        this.log(t('work.offline'));
+                    }
+
+                    this.show({ online: false });
+                    wait = error.retryAfterMs;
+                } else {
                     throw error;
                 }
-
-                if (online) {
-                    online = false;
-                    this.log(t('work.offline'));
-                }
-
-                wait = error.retryAfterMs;
             }
 
-            await this.pause(Math.max(delay, wait), this.signal);
-            delay = Math.min(delay * 1.5, pollMaxMs);
+            await this.pause(
+                Math.max(delay, wait),
+                AbortSignal.any([this.signal, waking]),
+            );
+            delay = waking.aborted
+                ? pollMinMs
+                : Math.min(delay * 1.5, pollMaxMs);
         }
+    }
+
+    /** The web app answered. */
+    private reached(outdated: boolean, latestVersion: string | null): void {
+        if (this.status.online === false) {
+            this.log(t('work.online'));
+        }
+
+        if (outdated && !this.status.outdated) {
+            this.log(t('work.outdated'));
+        }
+
+        this.show({ online: true, outdated, latestVersion });
     }
 
     private async next(): Promise<Task | null> {
@@ -184,18 +289,27 @@ export class Worker {
                 ]),
             ),
         ) as AiReport;
+        this.show({ ai });
+        const { paused } = this.status;
         // Asks even with nothing to offer, so the web app sees it is alive.
-        const capabilities = Object.values(ai).includes('ready') ? ['ai'] : [];
+        const capabilities =
+            !paused && Object.values(ai).includes('ready') ? ['ai'] : [];
         const versions = knownVersions();
 
-        if (this.browserIsReady()) {
+        if (!paused && this.browserIsReady()) {
             capabilities.push('browser');
             Object.assign(versions, await this.browserVersions());
         }
 
         // Not stopped by the signal: a task handed out meanwhile would be
         // held by nobody until its lease ends.
-        const task = await this.api.next(capabilities, versions, ai);
+        const { task, latestVersion } = await this.api.next(
+            capabilities,
+            versions,
+            ai,
+            paused,
+        );
+        this.reached(false, latestVersion);
 
         if (task !== null && this.signal.aborted) {
             await this.giveBack(task);

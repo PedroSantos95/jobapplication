@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { ClaudeCode } from '../../src/ai/claude.ts';
 import { Codex } from '../../src/ai/codex.ts';
 import type { AiName, AiProvider } from '../../src/ai/provider.ts';
+import type { Link, LinkStore } from '../../src/link.ts';
 import type { Command } from '../../src/process.ts';
 
 export type Recorded = {
@@ -19,6 +20,27 @@ export type Recorded = {
     /** Only Codex gets it in a file. */
     schema?: string | null;
 };
+
+/** Tests never write to the Credential Manager under the real name. */
+export class MemoryStore implements LinkStore {
+    link: Link | null = null;
+
+    read(): Promise<Link | null> {
+        return Promise.resolve(this.link);
+    }
+
+    write(link: Link): Promise<void> {
+        this.link = link;
+
+        return Promise.resolve();
+    }
+
+    clear(): Promise<void> {
+        this.link = null;
+
+        return Promise.resolve();
+    }
+}
 
 export const aiNames: AiName[] = ['claude', 'codex'];
 

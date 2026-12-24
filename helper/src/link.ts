@@ -1,4 +1,5 @@
 import { parseServerAddress } from './address.ts';
+import { installation } from './installation.ts';
 
 /** What connects this computer to an account. The token is a secret. */
 export type Link = { server: string; token: string };
@@ -16,7 +17,7 @@ export interface LinkStore {
 export class WindowsLinkStore implements LinkStore {
     private readonly service: string;
 
-    constructor(service = 'candidaturas-helper') {
+    constructor(service = installation.id) {
         this.service = service;
     }
 

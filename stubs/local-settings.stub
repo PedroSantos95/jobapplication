@@ -13,6 +13,9 @@ GOOGLE_CLIENT_SECRET=
 # Free key from https://www.itjobs.pt/api. While it is empty, no jobs come from ITJobs.
 ITJOBS_API_KEY=
 
+# Where people download the installer of the helper. While it is empty, the page says to ask for it.
+HELPER_DOWNLOAD_URL=
+
 DB_CONNECTION=sqlite
 SESSION_DRIVER=database
 CACHE_STORE=database

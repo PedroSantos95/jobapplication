@@ -28,7 +28,6 @@ export function aiWords(name: AiName): Record<string, string> {
     return {
         ai: aiLabel(name),
         plan: t(`ai.plan.${name}`),
-        command: t(`ai.command.${name}`),
     };
 }
 

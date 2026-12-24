@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Head, Link, router, usePoll } from '@inertiajs/vue3';
-import { ListTodo, Monitor, Plus, Sparkles, Trash2 } from '@lucide/vue';
+import {
+    Download,
+    ListTodo,
+    Monitor,
+    Plus,
+    Sparkles,
+    Trash2,
+} from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
     check,
@@ -12,6 +19,8 @@ import AiSelect from '@/components/AiSelect.vue';
 import CopyCommand from '@/components/CopyCommand.vue';
 import EmptyPage from '@/components/EmptyPage.vue';
 import Heading from '@/components/Heading.vue';
+import { Badge } from '@/components/ui/badge';
+import type { BadgeVariants } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -24,19 +33,18 @@ import {
 } from '@/components/ui/dialog';
 import type { AiChoice, AiName } from '@/lib/ai';
 import { formatMoment } from '@/lib/dates';
-import {
-    aiStatusTexts,
-    hasNewHelper,
-    linkCommand,
-    startCommand,
-} from '@/lib/helpers';
-import type { Helper, LinkCode } from '@/lib/helpers';
+import { aiStatusTexts, hasNewHelper, versionNotice } from '@/lib/helpers';
+import type { Helper, HelperState, LinkCode } from '@/lib/helpers';
 import { t } from '@/lib/i18n';
 import { index as tasks } from '@/routes/helper-tasks';
 import { index } from '@/routes/helpers';
 import { index as settings } from '@/routes/settings';
 
-const props = defineProps<{ helpers: Helper[]; ai: AiChoice }>();
+const props = defineProps<{
+    helpers: Helper[];
+    ai: AiChoice;
+    download_url: string | null;
+}>();
 
 defineOptions({
     layout: {
@@ -47,9 +55,16 @@ defineOptions({
     },
 });
 
+const variants: Record<HelperState, BadgeVariants['variant']> = {
+    online: 'secondary',
+    paused: 'outline',
+    outdated: 'destructive',
+    offline: 'outline',
+};
+
 const processing = ref(false);
 const removing = ref<Helper | null>(null);
-const linking = ref<(LinkCode & { command: string; known: number[] }) | null>(
+const linking = ref<(LinkCode & { address: string; known: number[] }) | null>(
     null,
 );
 const expired = ref(false);
@@ -73,6 +88,8 @@ const defaultAi = computed({
 const poll = usePoll(3000, { only: ['helpers', 'ai'] }, { autoStart: false });
 watch(waiting, (now) => (now ? poll.start() : poll.stop()));
 onBeforeUnmount(() => clearTimeout(expiry));
+// Whether each one is online changes without the person doing anything here.
+usePoll(15_000, { only: ['helpers', 'ai'] });
 
 const progress = {
     preserveScroll: true,
@@ -106,7 +123,7 @@ function requestCode(): void {
                 );
                 linking.value = {
                     ...code,
-                    command: linkCommand(window.location.origin),
+                    address: window.location.origin,
                     known,
                 };
             },
@@ -157,19 +174,35 @@ function details(helper: Helper): string {
             aria-live="polite"
             data-test="link-code"
         >
-            <template v-if="linked">
-                <p class="text-sm">{{ t('helpers.code_linked') }}</p>
-                <CopyCommand :command="startCommand" />
-            </template>
+            <p v-if="linked" class="text-sm">
+                {{ t('helpers.code_linked') }}
+            </p>
             <p v-else-if="expired" class="text-sm">
                 {{ t('helpers.code_expired') }}
             </p>
             <template v-else>
-                <h3 class="font-medium">{{ t('helpers.code_title') }}</h3>
+                <h3 class="font-medium">{{ t('helpers.install_title') }}</h3>
+                <p class="text-sm text-muted-foreground">
+                    {{
+                        download_url
+                            ? t('helpers.install_description')
+                            : t('helpers.install_ask')
+                    }}
+                </p>
+                <Button v-if="download_url" variant="outline" as-child>
+                    <a :href="download_url" data-test="download">
+                        <Download />
+                        {{ t('helpers.download') }}
+                    </a>
+                </Button>
+                <p class="text-sm text-muted-foreground">
+                    {{ t('helpers.install_warning') }}
+                </p>
+                <h3 class="pt-3 font-medium">{{ t('helpers.code_title') }}</h3>
                 <p class="text-sm text-muted-foreground">
                     {{ t('helpers.code_description') }}
                 </p>
-                <CopyCommand :command="linking.command" />
+                <CopyCommand :command="linking.address" />
                 <p
                     class="text-center font-mono text-3xl font-semibold tracking-widest"
                 >
@@ -194,7 +227,14 @@ function details(helper: Helper): string {
             >
                 <Monitor class="size-5 shrink-0 text-muted-foreground" />
                 <div class="min-w-0 flex-1 wrap-anywhere">
-                    <p class="font-medium">{{ helper.name }}</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p class="font-medium">{{ helper.name }}</p>
+                        <Badge
+                            :variant="variants[helper.state]"
+                            data-test="helper-state"
+                            >{{ t(`helpers.state.${helper.state}`) }}</Badge
+                        >
+                    </div>
                     <p class="text-sm text-muted-foreground">
                         {{ details(helper) }}
                     </p>
@@ -205,6 +245,19 @@ function details(helper: Helper): string {
                         data-test="ai-status"
                     >
                         {{ text }}
+                    </p>
+                    <p
+                        v-if="versionNotice(helper)"
+                        class="mt-1 text-sm font-medium"
+                        data-test="helper-version"
+                    >
+                        {{ versionNotice(helper) }}
+                        <a
+                            v-if="download_url"
+                            :href="download_url"
+                            class="underline underline-offset-4"
+                            >{{ t('helpers.download') }}</a
+                        >
                     </p>
                 </div>
                 <Button
@@ -220,6 +273,13 @@ function details(helper: Helper): string {
                 </Button>
             </li>
         </ul>
+        <p
+            v-if="helpers.length > 0"
+            class="mt-2 text-sm text-muted-foreground"
+            data-test="tasks-wait"
+        >
+            {{ t('helpers.tasks_wait') }}
+        </p>
 
         <AiSelect
             v-if="helpers.length > 0"

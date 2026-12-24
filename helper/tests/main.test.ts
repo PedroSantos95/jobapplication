@@ -3,30 +3,10 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 import type { AiProvider, AiStatus } from '../src/ai/provider.ts';
 import { InvalidCodeError, linkComputer } from '../src/api.ts';
-import type { Link, LinkStore } from '../src/link.ts';
+import { helperVersion } from '../src/index.ts';
 import { link, start } from '../src/main.ts';
-import { fakeAi, makeAi } from './fixtures/helpers.ts';
+import { fakeAi, makeAi, MemoryStore } from './fixtures/helpers.ts';
 import { fakeWebApp, timing, TOKEN } from './fixtures/web-app.ts';
-
-class MemoryStore implements LinkStore {
-    link: Link | null = null;
-
-    read(): Promise<Link | null> {
-        return Promise.resolve(this.link);
-    }
-
-    write(link: Link): Promise<void> {
-        this.link = link;
-
-        return Promise.resolve();
-    }
-
-    clear(): Promise<void> {
-        this.link = null;
-
-        return Promise.resolve();
-    }
-}
 
 function silence(context: TestContext): string[] {
     const lines: string[] = [];
@@ -49,7 +29,7 @@ await test('a code links this computer', async (context) => {
     );
     assert.deepEqual(store.link, { server: app.address, token: TOKEN });
     assert.equal(app.requests[0]!.body['code'], 'ABCD-EFGH');
-    assert.equal(app.requests[0]!.body['version'], '0.1.0');
+    assert.equal(app.requests[0]!.body['version'], helperVersion);
     assert.doesNotMatch(lines.join('\n'), new RegExp(TOKEN));
 });
 

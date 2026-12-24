@@ -4,15 +4,17 @@ import { aiNotice, aiOptions } from '../../resources/js/lib/ai.ts';
 import {
     aiStatusTexts,
     hasNewHelper,
-    linkCommand,
+    versionNotice,
 } from '../../resources/js/lib/helpers.ts';
 import { taskError } from '../../resources/js/lib/helperTasks.ts';
 
-await test('the command to link names this address', () => {
-    assert.equal(
-        linkCommand('https://example.test'),
-        'node helper/src/main.ts link https://example.test',
-    );
+await test('an old version is said, and louder when it gets no tasks', () => {
+    const notice = (state, newer_version) =>
+        versionNotice({ state, newer_version });
+
+    assert.equal(notice('online', null), null);
+    assert.match(notice('online', '9.8.7'), /versão nova.*9\.8\.7/);
+    assert.match(notice('outdated', '9.8.7'), /já não recebe.*9\.8\.7/);
 });
 
 await test('a computer is new when it was not known', () => {
@@ -47,12 +49,9 @@ await test('a problem names the AI it happened with, in the same words', () => {
     const claude = taskError('ai_signed_out', 'claude');
     const codex = taskError('ai_signed_out', 'codex');
 
-    assert.match(codex, /Codex.*ChatGPT.*"codex login"/);
+    assert.match(codex, /Codex.*ChatGPT.*Iniciar sessão/);
     assert.equal(
-        codex
-            .replace('Codex', 'Claude Code')
-            .replace('ChatGPT', 'Claude')
-            .replace('codex login', 'claude auth login'),
+        codex.replace('Codex', 'Claude Code').replace('ChatGPT', 'Claude'),
         claude,
     );
 });

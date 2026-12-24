@@ -136,6 +136,92 @@ class HelperLinkTest extends TestCase
         $this->assertDatabaseHas('helpers', ['version' => '0.2.0', 'last_seen_at' => '2027-01-15 12:02:00']);
     }
 
+    public function test_the_page_says_whether_the_helper_is_online_paused_or_away(): void
+    {
+        $token = $this->link($this->code())->json('token');
+
+        $this->next($token, config('helper.latest_version'));
+        $this->assertHelper('online', null, 'ready');
+
+        // Nothing is handed out, and what is asked for waits.
+        $this->post(route('helpers.check'));
+        $this->next($token, config('helper.latest_version'), ['paused' => true])->assertExactJson(['task' => null]);
+        $this->assertHelper('paused', null, 'away');
+
+        $this->next($token, config('helper.latest_version'))->assertJsonPath('task.type', 'ai_check');
+        $this->assertHelper('online', null, 'ready');
+
+        $this->travel(3)->minutes();
+        $this->assertHelper('offline', null, 'away');
+    }
+
+    public function test_a_helper_hears_about_a_newer_version_and_goes_on(): void
+    {
+        config(['helper.latest_version' => '0.10.0']);
+        $token = $this->link($this->code())->json('token');
+        $this->actingAs($this->user)->post(route('helpers.check'));
+
+        $this->next($token, '0.9.0')
+            ->assertOk()
+            ->assertJsonPath('latest_version', '0.10.0')
+            ->assertJsonPath('task.type', 'ai_check');
+        $this->assertHelper('online', '0.10.0', 'ready');
+
+        $this->next($token, '0.10.0')->assertExactJson(['task' => null]);
+        $this->assertHelper('online', null, 'ready');
+    }
+
+    public function test_a_helper_that_is_too_old_gets_no_tasks_until_it_is_updated(): void
+    {
+        config(['helper.latest_version' => '0.10.0', 'helper.minimum_version' => '0.10.0']);
+        $token = $this->link($this->code())->json('token');
+        $this->actingAs($this->user)->post(route('helpers.check'));
+
+        $this->next($token, '0.9.0')
+            ->assertStatus(426)
+            ->assertExactJson(['error_code' => 'helper_outdated', 'latest_version' => '0.10.0']);
+        $this->assertDatabaseHas('helper_tasks', ['state' => 'queued', 'attempts' => 0]);
+        $this->assertHelper('outdated', '0.10.0', 'away');
+
+        // The other person has a computer of their own, which is not affected.
+        $others = $this->link($this->code($this->other))->json('token');
+        $this->next($others, '0.10.0')->assertExactJson(['task' => null]);
+
+        $this->next($token, '0.10.0')->assertJsonPath('task.type', 'ai_check');
+    }
+
+    public function test_an_update_during_a_task_lets_it_finish(): void
+    {
+        $token = $this->link($this->code())->json('token');
+        $this->actingAs($this->user)->post(route('helpers.check'));
+        $id = $this->next($token)->json('task.id');
+        config(['helper.minimum_version' => '0.10.0']);
+
+        $this->postJson("api/helper/v1/tasks/{$id}/result", ['attempt' => 1, 'result' => ['answer' => 'Pronto.']], [
+            'Authorization' => "Bearer {$token}",
+            'X-Helper-Version' => '0.1.0',
+        ])->assertOk()->assertJsonPath('state', 'succeeded');
+    }
+
+    public function test_the_app_knows_the_version_of_the_helper_in_this_repository(): void
+    {
+        $package = json_decode((string) file_get_contents(base_path('helper/package.json')), flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame($package->version, config('helper.latest_version'));
+        $this->assertTrue(version_compare(config('helper.minimum_version'), $package->version, '<='));
+    }
+
+    public function test_the_page_has_the_address_of_the_installer_when_there_is_one(): void
+    {
+        $page = fn (?string $url) => $this->actingAs($this->user)->get(route('helpers.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('download_url', $url));
+
+        config(['helper.download_url' => '']);
+        $page(null);
+        config(['helper.download_url' => 'https://example.test/setup.exe']);
+        $page('https://example.test/setup.exe');
+    }
+
     public function test_a_removed_helper_stops_and_its_task_returns_to_the_queue(): void
     {
         $token = $this->link($this->code())->json('token');
@@ -211,12 +297,22 @@ class HelperLinkTest extends TestCase
         return $this->postJson('api/helper/v1/link', ['code' => $code, 'name' => 'Portátil', 'version' => '0.1.0', ...$data]);
     }
 
+    private function assertHelper(string $state, ?string $newer, string $availability): void
+    {
+        $this->actingAs($this->user)->get(route('helpers.index'))->assertInertia(fn (Assert $page) => $page
+            ->has('helpers', 1)
+            ->where('helpers.0.state', $state)
+            ->where('helpers.0.newer_version', $newer));
+        $this->assertSame($availability, $this->as($this->user, fn () => Helper::availability()));
+    }
+
     /**
+     * @param  array<string, mixed>  $data
      * @return TestResponse<Response>
      */
-    private function next(string $token, string $version = '0.1.0'): TestResponse
+    private function next(string $token, string $version = '0.1.0', array $data = []): TestResponse
     {
-        return $this->postJson('api/helper/v1/tasks/next', ['capabilities' => ['ai'], 'versions' => ['ai_check' => [1]]], [
+        return $this->postJson('api/helper/v1/tasks/next', ['capabilities' => ['ai'], 'versions' => ['ai_check' => [1]], ...$data], [
             'Authorization' => "Bearer {$token}",
             'X-Helper-Version' => $version,
         ]);

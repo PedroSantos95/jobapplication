@@ -9,7 +9,6 @@ import {
     updateLimits,
     updateReview,
 } from '@/actions/App/Http/Controllers/LinkedInController';
-import CopyCommand from '@/components/CopyCommand.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +26,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { formatMoment } from '@/lib/dates';
-import { forgetLinkedInCommand } from '@/lib/helpers';
 import { isActive, taskError } from '@/lib/helperTasks';
 import { t } from '@/lib/i18n';
 import { taskMessage, taskProblem } from '@/lib/linkedin';
@@ -293,12 +291,9 @@ function saveReview(sendWithoutReview: boolean): void {
                     t('linkedin.remove_description')
                 }}</DialogDescription>
             </DialogHeader>
-            <div class="space-y-2">
-                <p class="text-sm text-muted-foreground">
-                    {{ t('linkedin.remove_command') }}
-                </p>
-                <CopyCommand :command="forgetLinkedInCommand" />
-            </div>
+            <p class="text-sm text-muted-foreground">
+                {{ t('linkedin.remove_on_computer') }}
+            </p>
             <DialogFooter class="gap-2">
                 <DialogClose as-child>
                     <Button variant="secondary">{{

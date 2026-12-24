@@ -23,6 +23,7 @@ export const timing = {
 /** The API of the web app, reduced to what `contracts/README.md` says. */
 export async function fakeWebApp(context: TestContext, queued: Task[] = []) {
     const requests: Request[] = [];
+    const versions: unknown[] = [];
     const answers: Record<string, () => Answer> = {
         next: () => ({ status: 200, body: { task: queued.shift() ?? null } }),
         renew: () => ({ status: 200, body: { lease_seconds: 1 } }),
@@ -38,6 +39,7 @@ export async function fakeWebApp(context: TestContext, queued: Task[] = []) {
         request.on('data', (chunk: Buffer) => chunks.push(chunk));
         request.on('end', () => {
             const path = request.url ?? '';
+            versions.push(request.headers['x-helper-version']);
             requests.push({
                 path,
                 body: JSON.parse(
@@ -65,6 +67,8 @@ export async function fakeWebApp(context: TestContext, queued: Task[] = []) {
         address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
         answers,
         requests,
+        /** The version of the helper in each request. */
+        versions,
         of: (action: string) =>
             requests.filter(({ path }) => path.endsWith(`/${action}`)),
     };

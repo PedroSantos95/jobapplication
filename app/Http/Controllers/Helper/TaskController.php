@@ -33,15 +33,24 @@ class TaskController extends Controller
             'versions.*.*' => ['integer'],
             'ai' => ['sometimes', 'array'],
             'ai.*' => ['string'],
+            'paused' => ['sometimes', 'boolean'],
         ]);
         $helper = $this->helper($request);
+        $helper->is_paused = $data['paused'] ?? false;
+        $helper->save();
+        $latest = $helper->newerVersion();
+        $update = $latest === null ? [] : ['latest_version' => $latest];
+
+        if ($helper->isOutdated()) {
+            return response()->json(['error_code' => 'helper_outdated', ...$update], 426);
+        }
 
         // A newer helper may know capabilities this app does not.
         $capabilities = array_values(array_filter(array_map(HelperCapability::tryFrom(...), $data['capabilities'])));
         $ais = isset($data['ai']) ? $helper->reportAi($data['ai']) : [AiProvider::Claude];
-        $task = $this->queue->claim($helper, $capabilities, $data['versions'], $ais);
+        $task = $helper->is_paused ? null : $this->queue->claim($helper, $capabilities, $data['versions'], $ais);
 
-        return response()->json(['task' => $task === null ? null : [
+        return response()->json([...$update, 'task' => $task === null ? null : [
             'id' => $task->id,
             'type' => $task->type,
             'version' => $task->version,
